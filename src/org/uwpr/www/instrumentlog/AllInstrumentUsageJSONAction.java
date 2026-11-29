@@ -91,8 +91,14 @@ public class AllInstrumentUsageJSONAction extends Action {
         	requestedInstrumentList = new HashSet<Integer>();
         	String[] tokens = requestedInstruments.split(",");
         	for(String token: tokens) {
-        		if(token.trim().length() > 0)
-        			requestedInstrumentList.add(Integer.parseInt(token));
+        		if(token.trim().length() > 0) {
+        			try {
+        				requestedInstrumentList.add(Integer.parseInt(token.trim()));
+        			}
+        			catch(NumberFormatException e) {
+        				return sendError(response, "Invalid instrument ID in request: "+token);
+        			}
+        		}
         	}
         }
         

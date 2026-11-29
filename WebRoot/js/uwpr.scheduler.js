@@ -49,7 +49,8 @@
            else if (options == 'updateEventSource') {
         	   // alert('Current event source: '+args[0]+";  New event source: "+args[1]+"; "+options);
         	   $(elem).fullCalendar( 'removeEventSource', args[0]);
-        	   $(elem).fullCalendar( 'addEventSource', args[1]);
+        	   // Added as an object so that the new source has the error handler of the first one.
+        	   $(elem).fullCalendar( 'addEventSource', {url: args[1], error: calendarFeedError});
            }
            return;
        }
@@ -133,23 +134,7 @@
 		            instrumentID: options.instrumentId,
 		            projectID: options.projectId
 		        },
-		        error: function(jqXHR, textStatus, errorThrown) {
-		        	// alert(textStatus);
-		        	var obj;
-	    			try { 
-	     				obj = $.parseJSON(jqXHR.responseText); // An exception can be thrown if response is not JSON.
-	     			}
-	     			catch(e){
-	     				showErrorDialog("There was an error processing the server's response. Please contact us.");
-	     			}
-	       					
-	     			if(jqXHR.status == 401)
-	     				showNotLoggedInDialog(obj);
-	     			else if(obj != undefined)
-	     				showErrorDialog(obj.message);
-		            else
-		            	alert('there was an error while fetching events!');
-		        }
+		        error: calendarFeedError
 		    },
 		    
 		    eventRender: function(event, element) {
@@ -605,7 +590,7 @@
 				  					//alert("Deleted");
 				  				},
 						error: function(jqXHR, textStatus, errorThrown) {
-							// The response is not JSON when the session has expired and the login page is returned.
+							// The response is not JSON when the action threw an exception and the error page is returned.
 							var obj;
 							try {
 								obj = $.parseJSON(jqXHR.responseText);
@@ -669,6 +654,25 @@
             window.location = url;
         }
     }
+
+	// Displays the error for a request for the calendar's events.
+	function calendarFeedError(jqXHR, textStatus, errorThrown) {
+
+		var obj;
+		try {
+			obj = $.parseJSON(jqXHR.responseText); // An exception can be thrown if response is not JSON.
+		}
+		catch(e) {
+			obj = null;
+		}
+
+		if(jqXHR.status == 401)
+			showNotLoggedInDialog(obj);
+		else if(obj != null && obj.message)
+			showErrorDialog(obj.message);
+		else
+			showErrorDialog("There was an error processing the server's response. Please contact us.");
+	}
 
 	function showErrorDialog(errorMessage, errTitle) {
 

@@ -90,7 +90,7 @@ public class DeleteProjectInstrumentTimeAjaxAction extends Action {
         }
         
         if(usageBlockIds.size() == 0) {
-        	return sendError(response, "Invalid usageBlockId: "+request.getParameter("usageBlockId")+" in request");
+        	return sendError(response, "Invalid usageBlockId: "+usageBlockIdString+" in request");
         }
         
         List<Integer> blockIdsToDelete = new ArrayList<Integer>();

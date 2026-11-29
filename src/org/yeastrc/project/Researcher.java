@@ -46,27 +46,29 @@ public class Researcher implements Comparable, IData {
 
 
 	/**
-	 * For Comparable.  Does an alphabetical comparison of last names.
+	 * For Comparable.  Does an alphabetical comparison of last name, then first name, then email.
+	 * A null value sorts before any other value.
 	 * @param o The researcher to compare this one to.
 	 */
 	public int compareTo(Object o) {
 		Researcher researcher = (Researcher)o;
-		
-		String rLName = researcher.getLastName();
-		String rFName = researcher.getFirstName();
-		String rEmail = researcher.getEmail();
 
-		if (rLName.equals(this.lastName)) {
-			if (rFName.equals(this.firstName)) {
-				if(rEmail.equals(this.email)) {
-					// If the full name and email are the same, assume equality.
-					return 0;
-				}
-				return this.email.compareTo(rEmail);
-			}
-			return this.firstName.compareTo(rFName);
+		int result = compareNullFirst(this.lastName, researcher.getLastName());
+		if (result == 0) {
+			result = compareNullFirst(this.firstName, researcher.getFirstName());
 		}
-		return this.lastName.compareTo(rLName);
+		if (result == 0) {
+			// If the full name and email are the same, assume equality.
+			result = compareNullFirst(this.email, researcher.getEmail());
+		}
+		return result;
+	}
+
+	private static int compareNullFirst(String a, String b) {
+		if (a == null) {
+			return b == null ? 0 : -1;
+		}
+		return b == null ? 1 : a.compareTo(b);
 	}
 	
 	/**

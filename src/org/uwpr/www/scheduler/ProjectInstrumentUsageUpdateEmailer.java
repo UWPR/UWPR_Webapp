@@ -123,7 +123,7 @@ public class ProjectInstrumentUsageUpdateEmailer
 
             if (bccAddress.length == 0 && (toAddresses == null || toAddresses.length == 0))
             {
-                log.info("No recipients for the project instrument update email. No email was sent.");
+                log.warn("No recipients for the project instrument update email. No email was sent.");
                 return true;
             }
 
