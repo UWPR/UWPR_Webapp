@@ -143,7 +143,9 @@
 	     				showErrorDialog("There was an error processing the server's response. Please contact us.");
 	     			}
 	       					
-	     			if(obj != undefined)
+	     			if(jqXHR.status == 401)
+	     				showNotLoggedInDialog(obj);
+	     			else if(obj != undefined)
 	     				showErrorDialog(obj.message);
 		            else
 		            	alert('there was an error while fetching events!');
@@ -586,7 +588,7 @@
 						$.ajax({
 				   		url: options.eventDeleteUrl,
 				   		cache: false,
-				   		dataType: "text",
+				   		dataType: "json",
 				   		data: {"usageBlockIds": eventIdString,
 				   		       "projectId": projectId
 				   		       },
@@ -596,12 +598,34 @@
 				  					if(options.onDeleteSuccessFn) {
 				  						options.onDeleteSuccessFn(selectedBlockIds);
 				  					}
+				  					// Set when the time was deleted and the notification email was not sent.
+				  					if(data && data.warning) {
+				  						showErrorDialog(data.warning, "Email Not Sent");
+				  					}
 				  					//alert("Deleted");
 				  				},
 						error: function(jqXHR, textStatus, errorThrown) {
-						
-				  			refreshCalendar(calendar_div);
-	       					showErrorDialog(jqXHR.responseText);
+							// The response is not JSON when the session has expired and the login page is returned.
+							var obj;
+							try {
+								obj = $.parseJSON(jqXHR.responseText);
+							}
+							catch(e) {
+								obj = null;
+							}
+
+							if(jqXHR.status == 401) {
+								showNotLoggedInDialog(obj);
+								return;
+							}
+
+							refreshCalendar(calendar_div);
+							if(obj != null && obj.message) {
+								showErrorDialog(obj.message);
+							}
+							else {
+								showErrorDialog("There was an error processing the server's response. Please contact us.");
+							}
 						}
 		   				});
 		   				
@@ -661,6 +685,29 @@
 				Ok: function() {
 					$( this ).dialog( "close" );
 					}
+				}
+		});
+	}
+
+	// Displays the message of a response with status 401, then opens the login page when the dialog is closed.
+	function showNotLoggedInDialog(response) {
+
+		var message = "You are not logged in. Please log in to continue.";
+		if(response != null && response.message)
+			message = response.message;
+		$( "#error-message" ).text(message);
+		$( "#dialog-error" ).dialog({
+				modal: true,
+				draggable:false,
+				resizable:false,
+				title:"Not Logged In",
+				buttons: {
+				Ok: function() {
+					$( this ).dialog( "close" );
+					}
+				},
+				close: function() {
+					window.location = "/pr/pages/login/login.jsp";
 				}
 		});
 	}
@@ -777,6 +824,11 @@
 					if (options.onAddEventSuccessFn && obj != undefined) {
 						options.onAddEventSuccessFn(obj);
 					}
+
+					// Set when the time was scheduled and the notification email was not sent.
+					if (obj.warning) {
+						showErrorDialog(obj.warning, "Email Not Sent");
+					}
 				}
 
 			},
@@ -792,6 +844,11 @@
 
 
 				$( "#dialog-block-interaction" ).dialog( "close" );
+
+				if(jqXHR.status == 401) {
+					showNotLoggedInDialog(obj);
+					return;
+				}
 
 				refreshCalendar(calendar_div);
 

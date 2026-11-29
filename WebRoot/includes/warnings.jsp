@@ -1,0 +1,24 @@
+<%-- Displays the warning an action saved in the session before a redirect, then removes the warning. --%>
+<logic:present name="schedulerWarning" scope="session">
+
+<div id="wide-content" style="margin-bottom: 20px;">
+
+	<div class="box-style1">
+
+		<div class="title">
+
+			<h2><span style="color:red">Email Not Sent</span></h2>
+
+		</div>
+
+		<div class="content" style="text-align:center;">
+			<div style="color:red; width:60%; text-align:left;margin: 0 auto;">
+				<bean:write name="schedulerWarning" scope="session"/>
+			</div>
+		</div>
+
+	</div>
+
+</div>
+<% session.removeAttribute("schedulerWarning"); %>
+</logic:present>

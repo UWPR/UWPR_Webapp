@@ -37,21 +37,67 @@ public class ProjectInstrumentUsageUpdateEmailer
         PURGED
     }
 
+    /**
+     * Session attribute holding the emailFailedWarning text for an action that ends in a redirect.
+     * /includes/warnings.jsp, included from /includes/errors.jsp, displays the text and removes the attribute.
+     */
+    public static final String WARNING_ATTRIBUTE = "schedulerWarning";
+
+    interface MailSender
+    {
+        void send(String subject, String text, Address[] toAddresses, Address[] bccAddresses) throws MessagingException;
+    }
+
     private ProjectInstrumentUsageUpdateEmailer() {}
 
     public static ProjectInstrumentUsageUpdateEmailer getInstance() {
         return instance;
     }
 
-    public void sendEmail(Project project, MsInstrument instrument, Researcher user,
+    /**
+     * Returns the message displayed to the user when the instrument time was saved and the
+     * notification email was not sent.
+     */
+    public static String emailFailedWarning(Action action)
+    {
+        String done;
+        switch (action)
+        {
+            case ADDED:
+                done = "scheduled";
+                break;
+            case EDITED:
+                done = "updated";
+                break;
+            default:
+                done = "deleted";
+        }
+        return "Your instrument time was " + done + ", but the notification email could not be sent.";
+    }
+
+    /**
+     * Sends the notification email. Returns false if the send failed. The failure is logged and
+     * never thrown, because the caller has already saved the change to the instrument time.
+     * Returns true without sending when there are no recipients.
+     */
+    public boolean sendEmail(Project project, MsInstrument instrument, Researcher user,
                           List<? extends UsageBlockBase> blocks,
                           UsageBlockPaymentInformation paymentInfo,
                           Action action, String actionDetailMessage,
                           boolean includeProjectResearchers) {
 
-        log.info("Sending project instrument update email");
+        return sendEmail(project, instrument, user, blocks, paymentInfo, action, actionDetailMessage,
+                includeProjectResearchers, AdminUtils.getNotifyAdmins(), EmailUtils::sendMail);
+    }
 
-        List<Researcher> admins = AdminUtils.getNotifyAdmins();
+    boolean sendEmail(Project project, MsInstrument instrument, Researcher user,
+                      List<? extends UsageBlockBase> blocks,
+                      UsageBlockPaymentInformation paymentInfo,
+                      Action action, String actionDetailMessage,
+                      boolean includeProjectResearchers,
+                      List<Researcher> admins, MailSender mailSender) {
+
+        log.info("Sending project instrument update email");
 
          try
          {
@@ -73,6 +119,12 @@ public class ProjectInstrumentUsageUpdateEmailer
                     emailStr += "," + r.getEmail();
                 }
                 toAddresses = InternetAddress.parse(emailStr);
+            }
+
+            if (bccAddress.length == 0 && (toAddresses == null || toAddresses.length == 0))
+            {
+                log.info("No recipients for the project instrument update email. No email was sent.");
+                return true;
             }
 
             // set the subject
@@ -102,7 +154,7 @@ public class ProjectInstrumentUsageUpdateEmailer
 
                     PaymentMethod pm = paymentInfo.getPaymentMethod(i);
                     BigDecimal perc = paymentInfo.getPercent(i);
-                    usageDetails.append("Payment method ").append(perc.doubleValue() < 100.0 ? perc.toString() + "%: " : ": ")
+                    usageDetails.append("Payment method").append(perc.doubleValue() < 100.0 ? " " + perc.toString() + "%: " : ": ")
                             .append(pm.getDisplayString()).append("\n");
                 }
             }
@@ -168,7 +220,7 @@ public class ProjectInstrumentUsageUpdateEmailer
                 usageDetails.append("\n");
                 usageDetails.append("Instrument cost: $").append(instrumentCost);
                 usageDetails.append("\n");
-                usageDetails.append("Total cost: ").append(setupCost.add(instrumentCost));
+                usageDetails.append("Total cost: $").append(setupCost.add(instrumentCost));
                 usageDetails.append("\n");
             }
             usageDetails.append("\n");
@@ -180,9 +232,13 @@ public class ProjectInstrumentUsageUpdateEmailer
 
 
             // send the message
-             EmailUtils.sendMail(subject.toString(), usageDetails.toString(), toAddresses, bccAddress);
+             mailSender.send(subject.toString(), usageDetails.toString(), toAddresses, bccAddress);
+             return true;
 
-        } catch (Exception e) { log.error("Error sending email about instrument usage update" , e); }
+        } catch (Exception e) {
+            log.error("Error sending email about instrument usage update" , e);
+            return false;
+        }
 
     }
 }
