@@ -13,11 +13,9 @@ import javax.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.Action;
-import org.apache.struts.action.ActionErrors;
 import org.apache.struts.action.ActionForm;
 import org.apache.struts.action.ActionForward;
 import org.apache.struts.action.ActionMapping;
-import org.apache.struts.action.ActionMessage;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.yeastrc.www.user.Groups;
@@ -53,10 +51,8 @@ public class AllInstrumentUsageJSONAction extends Action {
 		// User making this request
 		User user = UserUtils.getUser(request);
 		if (user == null) {
-			ActionErrors errors = new ActionErrors();
-			errors.add("username", new ActionMessage("error.login.notloggedin"));
-			saveErrors( request, errors );
-			return mapping.findForward("authenticate");
+			return sendError(response, HttpServletResponse.SC_UNAUTHORIZED,
+					getResources(request).getMessage("error.login.notloggedin"));
 		}
 		
 		boolean isAdmin = false;
@@ -95,8 +91,14 @@ public class AllInstrumentUsageJSONAction extends Action {
         	requestedInstrumentList = new HashSet<Integer>();
         	String[] tokens = requestedInstruments.split(",");
         	for(String token: tokens) {
-        		if(token.trim().length() > 0)
-        			requestedInstrumentList.add(Integer.parseInt(token));
+        		if(token.trim().length() > 0) {
+        			try {
+        				requestedInstrumentList.add(Integer.parseInt(token.trim()));
+        			}
+        			catch(NumberFormatException e) {
+        				return sendError(response, "Invalid instrument ID in request: "+token);
+        			}
+        		}
         	}
         }
         
@@ -124,10 +126,14 @@ public class AllInstrumentUsageJSONAction extends Action {
 	}
 	
 	private ActionForward sendError(HttpServletResponse response, String errorMessage) throws IOException {
+		return sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, errorMessage);
+	}
+
+	private ActionForward sendError(HttpServletResponse response, int status, String errorMessage) throws IOException {
 		response.setContentType("application/json");
 		PrintWriter responseWriter = response.getWriter();
 		responseWriter.write(getJSONError(errorMessage));
-		response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+		response.setStatus(status);
 		responseWriter.flush();
 		return null;
 	}

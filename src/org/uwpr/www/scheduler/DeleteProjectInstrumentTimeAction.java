@@ -161,9 +161,14 @@ public class DeleteProjectInstrumentTimeAction extends Action {
 		// Email admins
 		ProjectInstrumentUsageUpdateEmailer.Action action = ProjectInstrumentUsageUpdateEmailer.Action.DELETED;
 		MsInstrument instrument = MsInstrumentUtils.instance().getMsInstrument(usageBlock.getInstrumentID());
-		ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user.getResearcher(),
+		boolean emailSent = ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user.getResearcher(),
 				Collections.singletonList(usageBlock), null,
 				action, null, emailProjectResearchers);
+		if (!emailSent)
+		{
+			request.getSession().setAttribute(ProjectInstrumentUsageUpdateEmailer.WARNING_ATTRIBUTE,
+					ProjectInstrumentUsageUpdateEmailer.emailFailedWarning(action));
+		}
 
 		ActionForward fwd = mapping.findForward("Success");
 		ActionForward newFwd = new ActionForward(fwd.getPath()+"?projectId="+projectId, fwd.getRedirect());

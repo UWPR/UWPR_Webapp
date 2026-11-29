@@ -493,9 +493,14 @@ public class EditProjectInstrumentTimeAction extends Action {
 			// Email admins
 			boolean emailProjectMembers = !Groups.getInstance().isAdministrator(user.getResearcher());
 			String actionMessage = "Editing scheduled time from " + TimeUtils.format(blocksToDelete.get(0).getStartDate()) + " - " + TimeUtils.format(blocksToDelete.get(blocksToDelete.size() - 1).getEndDate());
-			ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user.getResearcher(),
+			boolean emailSent = ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user.getResearcher(),
 					allBlocks, paymentInfo,
 					ProjectInstrumentUsageUpdateEmailer.Action.EDITED, actionMessage, emailProjectMembers);
+			if (!emailSent)
+			{
+				request.getSession().setAttribute(ProjectInstrumentUsageUpdateEmailer.WARNING_ATTRIBUTE,
+						ProjectInstrumentUsageUpdateEmailer.emailFailedWarning(ProjectInstrumentUsageUpdateEmailer.Action.EDITED));
+			}
 		}
 		else {
 			// We no longer support subsidized projects

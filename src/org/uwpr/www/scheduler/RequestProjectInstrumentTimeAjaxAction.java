@@ -46,15 +46,12 @@ public class RequestProjectInstrumentTimeAjaxAction extends Action{
 		
 		// User making this request
 		User user = UserUtils.getUser(request);
-		if (user == null) {
-			ActionErrors errors = new ActionErrors();
-			errors.add("username", new ActionMessage("error.login.notloggedin"));
-			saveErrors( request, errors );
-			return mapping.findForward("authenticate");
-		}
-		
-		
 		response.setContentType("application/json");
+
+		if (user == null) {
+			return sendError(response, HttpServletResponse.SC_UNAUTHORIZED,
+					getResources(request).getMessage("error.login.notloggedin"));
+		}
 		
         // we need a projectID
         int projectId = 0;
@@ -267,6 +264,7 @@ public class RequestProjectInstrumentTimeAjaxAction extends Action{
 			requiresConfirmation = Boolean.parseBoolean(requiresConfStr);
 		}
 
+		String warning = null;
         if(!requiresConfirmation)
 		{
 			// Save the blocks
@@ -287,9 +285,13 @@ public class RequestProjectInstrumentTimeAjaxAction extends Action{
 
 				// Email admins
 				boolean emailProjectMembers = !Groups.getInstance().isAdministrator(user.getResearcher());
-				ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user.getResearcher(),
+				boolean emailSent = ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user.getResearcher(),
 						allBlocks, paymentInfo,
 						ProjectInstrumentUsageUpdateEmailer.Action.ADDED, null, emailProjectMembers);
+				if (!emailSent)
+				{
+					warning = ProjectInstrumentUsageUpdateEmailer.emailFailedWarning(ProjectInstrumentUsageUpdateEmailer.Action.ADDED);
+				}
 			} else
 			{
 				return sendError(response, "Subsidized projects are not supported.");
@@ -298,7 +300,7 @@ public class RequestProjectInstrumentTimeAjaxAction extends Action{
 
 		// Write the response
 		PrintWriter writer = response.getWriter();
-		writer.write(getJSONSuccess(allBlocks, requiresConfirmation));
+		writer.write(getJSONSuccess(allBlocks, requiresConfirmation, warning));
 
 
 		return null;
@@ -388,9 +390,13 @@ public class RequestProjectInstrumentTimeAjaxAction extends Action{
 	}
 
 	private ActionForward sendError(HttpServletResponse response, String errorMessage) throws IOException {
+		return sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, errorMessage);
+	}
+
+	private ActionForward sendError(HttpServletResponse response, int status, String errorMessage) throws IOException {
 		PrintWriter responseWriter = response.getWriter();
 		responseWriter.write(getJSONError(errorMessage));
-		response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+		response.setStatus(status);
 		return null;
 	}
 	
@@ -402,7 +408,7 @@ public class RequestProjectInstrumentTimeAjaxAction extends Action{
 		return json.toJSONString();
 	}
 	
-	private String getJSONSuccess(List<UsageBlockBaseWithRate> usageBlocks, boolean requiresConfirmation) {
+	private String getJSONSuccess(List<UsageBlockBaseWithRate> usageBlocks, boolean requiresConfirmation, String warning) {
 		
 		JSONObject json = new JSONObject();
 		json.put("response_type", "SUCCESS");
@@ -432,6 +438,11 @@ public class RequestProjectInstrumentTimeAjaxAction extends Action{
 		json.put("setup_cost", setupCost.doubleValue());
 
 		json.put("requires_confirmation", requiresConfirmation);
+
+		if (warning != null)
+		{
+			json.put("warning", warning);
+		}
 
 		// log.info(json.toJSONString());
 		return json.toJSONString();

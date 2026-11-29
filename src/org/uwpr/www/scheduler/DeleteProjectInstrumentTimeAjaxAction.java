@@ -8,6 +8,7 @@ package org.uwpr.www.scheduler;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.*;
+import org.json.simple.JSONObject;
 import org.uwpr.instrumentlog.*;
 import org.uwpr.scheduler.UsageBlockDeletableDecider;
 import org.yeastrc.project.Project;
@@ -18,7 +19,7 @@ import org.yeastrc.www.user.UserUtils;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.PrintWriter;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,16 +35,12 @@ public class DeleteProjectInstrumentTimeAjaxAction extends Action {
 		
 		// User making this request
 		User user = UserUtils.getUser(request);
+		response.setContentType("application/json");
+
 		if (user == null) {
-			ActionErrors errors = new ActionErrors();
-			errors.add("username", new ActionMessage("error.login.notloggedin"));
-			saveErrors( request, errors );
-			return mapping.findForward("authenticate");
+			return sendError(response, HttpServletResponse.SC_UNAUTHORIZED,
+					getResources(request).getMessage("error.login.notloggedin"));
 		}
-		
-        
-		PrintWriter responseWriter = response.getWriter();
-		response.setContentType("text/plain");
 		
         // we need a projectID
         int projectId = 0;
@@ -54,9 +51,7 @@ public class DeleteProjectInstrumentTimeAjaxAction extends Action {
         	projectId = 0;
         }
         if(projectId == 0) {
-        	responseWriter.write("ERROR: Invalid projectID: "+projectId+" in request");
-        	response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        	return null;
+        	return sendError(response, "Invalid projectID: "+projectId+" in request");
         }
         
         // Make sure the user has access to the project
@@ -64,32 +59,24 @@ public class DeleteProjectInstrumentTimeAjaxAction extends Action {
         try {
         	project = ProjectFactory.getProject(projectId);
         	if(!project.checkAccess(user.getResearcher())) {
-        		responseWriter.write("ERROR: User does not have access to delete instrument time for project");
-        		response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            	return null;
+        		return sendError(response, "User does not have access to delete instrument time for project");
         	}
 
         	// An archived project's instrument time cannot be changed.
         	if(project.isArchived()) {
-        		responseWriter.write("ERROR: This project is archived. Unarchive it before changing instrument time.");
-        		response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        		return null;
+        		return sendError(response, "This project is archived. Unarchive it before changing instrument time.");
         	}
         }
         catch(Exception e) {
         	log.error("Error checking access to project ID: "+projectId, e);
-        	responseWriter.write("ERROR: Error loading project to check access. "+e.getMessage());
-        	response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        	return null;
+        	return sendError(response, "Error loading project to check access. "+e.getMessage());
         }
         
         // get the usage block ID(s)
         List<Integer> usageBlockIds = new ArrayList<Integer>();
         String usageBlockIdString = request.getParameter("usageBlockIds");
         if(usageBlockIdString == null) {
-        	responseWriter.write("ERROR: No usage block IDs found in the request");
-        	response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        	return null;
+        	return sendError(response, "No usage block IDs found in the request");
         }
         String[] tokens = usageBlockIdString.split(",");
         for(String token: tokens) {
@@ -98,17 +85,12 @@ public class DeleteProjectInstrumentTimeAjaxAction extends Action {
         		usageBlockIds.add(Integer.parseInt(token));
         	}
         	catch(NumberFormatException e) {
-        		responseWriter.write("ERROR: Invalid usageBlockId: "+token+" in request");
-            	response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            	return null;
+        		return sendError(response, "Invalid usageBlockId: "+token+" in request");
         	}
         }
         
         if(usageBlockIds.size() == 0) {
-        	responseWriter.write("ERROR: Invalid usageBlockId: "+request.getParameter("usageBlockId")+" in request");
-        	response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        	
-        	return null;
+        	return sendError(response, "Invalid usageBlockId: "+usageBlockIdString+" in request");
         }
         
         List<Integer> blockIdsToDelete = new ArrayList<Integer>();
@@ -119,29 +101,20 @@ public class DeleteProjectInstrumentTimeAjaxAction extends Action {
         	
         	UsageBlockBase usageBlock = UsageBlockBaseDAO.getUsageBlockBase(usageBlockId);
         	if(usageBlock == null) {
-        		responseWriter.write("ERROR: No usage block found for usageBlockId: "+usageBlockId);
-        		response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-
-        		return null;
+        		return sendError(response, "No usage block found for usageBlockId: "+usageBlockId);
         	}
 
         	// usageBlockIds and projectId are separate request parameters, so verify that all usage blocks
         	// belong to the projectId in the request.
         	if(usageBlock.getProjectID() != projectId) {
-        		responseWriter.write("ERROR: Usage block "+usageBlockId+" is not scheduled for project "+projectId+".");
-        		response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-
-        		return null;
+        		return sendError(response, "Usage block "+usageBlockId+" is not scheduled for project "+projectId+".");
         	}
 
 			usageBlocks.add(usageBlock);
 
         	StringBuilder errorMessage = new StringBuilder();
         	if(!UsageBlockDeletableDecider.getInstance().isBlockDeletable(usageBlock, user, errorMessage)) {
-        		responseWriter.write(errorMessage.toString());
-        		response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-
-        		return null;
+        		return sendError(response, errorMessage.toString());
         	}
 
 			log.info("Deleting usage block - Researcher " + user.getIdAndName() + "; " + usageBlock.toString());
@@ -162,12 +135,30 @@ public class DeleteProjectInstrumentTimeAjaxAction extends Action {
 		// Email admins
 		boolean emailProjectResearchers = !Groups.getInstance().isAdministrator(user.getResearcher());
 		MsInstrument instrument = MsInstrumentUtils.instance().getMsInstrument(instrumentId);
-		ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user.getResearcher(),
+		boolean emailSent = ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user.getResearcher(),
 				usageBlocks, null,
 				ProjectInstrumentUsageUpdateEmailer.Action.DELETED, null, emailProjectResearchers);
 
-        PrintWriter writer = response.getWriter();
-        writer.write("SUCCESS");
+		JSONObject json = new JSONObject();
+		json.put("response_type", "SUCCESS");
+		if (!emailSent)
+		{
+			json.put("warning", ProjectInstrumentUsageUpdateEmailer.emailFailedWarning(ProjectInstrumentUsageUpdateEmailer.Action.DELETED));
+		}
+		response.getWriter().write(json.toJSONString());
         return null;
+	}
+
+	private ActionForward sendError(HttpServletResponse response, String errorMessage) throws IOException {
+		return sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, errorMessage);
+	}
+
+	private ActionForward sendError(HttpServletResponse response, int status, String errorMessage) throws IOException {
+		JSONObject json = new JSONObject();
+		json.put("message", errorMessage);
+		json.put("response_type", "ERROR");
+		response.getWriter().write(json.toJSONString());
+		response.setStatus(status);
+		return null;
 	}
 }

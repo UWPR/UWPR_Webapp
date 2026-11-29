@@ -26,3 +26,4 @@
 	
 </div>
 </logic:messagesPresent>
+<%@ include file="/includes/warnings.jsp" %>
