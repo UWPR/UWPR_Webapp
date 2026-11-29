@@ -15,6 +15,7 @@ import org.yeastrc.project.Researcher;
 import org.yeastrc.project.payment.PaymentMethod;
 
 import javax.mail.*;
+import javax.mail.internet.AddressException;
 import javax.mail.internet.InternetAddress;
 import javax.mail.internet.MimeMessage;
 import java.math.BigDecimal;
@@ -52,6 +53,30 @@ public class ProjectInstrumentUsageUpdateEmailer
 
     public static ProjectInstrumentUsageUpdateEmailer getInstance() {
         return instance;
+    }
+
+    /**
+     * Returns the email addresses of the given researchers. A researcher with no email is left out,
+     * so that the other recipients still get the email.
+     */
+    private static Address[] getAddresses(List<Researcher> researchers) throws AddressException
+    {
+        List<Address> addresses = new ArrayList<Address>();
+        for (Researcher researcher : researchers)
+        {
+            if (researcher == null)
+            {
+                continue;
+            }
+            String email = researcher.getEmail();
+            if (email == null || email.trim().length() == 0)
+            {
+                log.warn("Researcher " + researcher.getID() + " has no email and was left out of the project instrument update email.");
+                continue;
+            }
+            addresses.addAll(Arrays.asList(InternetAddress.parse(email)));
+        }
+        return addresses.toArray(new Address[0]);
     }
 
     /**
@@ -101,24 +126,14 @@ public class ProjectInstrumentUsageUpdateEmailer
 
          try
          {
-            // set the bcc address
-            String emailStr = "";
-            for(Researcher r: admins) {
-                emailStr += ","+r.getEmail();
-            }
-            if(emailStr.length() > 0) emailStr = emailStr.substring(1); // remove first comma
-
-            Address[] bccAddress = InternetAddress.parse(emailStr);
+            Address[] bccAddress = getAddresses(admins);
             Address[] toAddresses = null;
             if(includeProjectResearchers)
             {
-                List<Researcher> projectResearchers = project.getResearchers();
-                emailStr = "";
-                emailStr += project.getPI().getEmail();
-                for (Researcher r : projectResearchers) {
-                    emailStr += "," + r.getEmail();
-                }
-                toAddresses = InternetAddress.parse(emailStr);
+                List<Researcher> recipients = new ArrayList<Researcher>();
+                recipients.add(project.getPI());
+                recipients.addAll(project.getResearchers());
+                toAddresses = getAddresses(recipients);
             }
 
             if (bccAddress.length == 0 && (toAddresses == null || toAddresses.length == 0))

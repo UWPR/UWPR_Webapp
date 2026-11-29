@@ -9,6 +9,7 @@ import org.yeastrc.project.Researcher;
 
 import javax.mail.Address;
 import javax.mail.MessagingException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -72,6 +73,51 @@ public class ProjectInstrumentUsageUpdateEmailerTest extends TestCase
         assertFalse("sendEmail should not send when there are no recipients", sendCalled[0]);
     }
 
+    public final void testAdminWithNoEmailIsSkipped()
+    {
+        Researcher admin = new Researcher();
+        admin.setEmail("admin@example.org");
+        Researcher noEmail = new Researcher();
+        Researcher blankEmail = new Researcher();
+        blankEmail.setEmail(" ");
+
+        final Address[][] sentBcc = new Address[1][];
+        boolean sent = send(new BilledProject(), false, Arrays.asList(noEmail, admin, blankEmail),
+                new ProjectInstrumentUsageUpdateEmailer.MailSender() {
+            public void send(String subject, String text, Address[] toAddresses, Address[] bccAddresses)
+            {
+                sentBcc[0] = bccAddresses;
+            }
+        });
+
+        assertTrue("sendEmail should send to the admins that have an email", sent);
+        assertEquals("An admin with no email should not be a recipient", 1, sentBcc[0].length);
+        assertEquals("admin@example.org", sentBcc[0][0].toString());
+    }
+
+    public final void testProjectResearcherWithNoEmailIsSkipped()
+    {
+        Researcher member = new Researcher();
+        member.setEmail("member@example.org");
+
+        BilledProject project = new BilledProject();
+        project.setPI(new Researcher());
+        project.setResearchers(Arrays.asList(new Researcher(), member));
+
+        final Address[][] sentTo = new Address[1][];
+        boolean sent = send(project, true, Collections.<Researcher>emptyList(),
+                new ProjectInstrumentUsageUpdateEmailer.MailSender() {
+            public void send(String subject, String text, Address[] toAddresses, Address[] bccAddresses)
+            {
+                sentTo[0] = toAddresses;
+            }
+        });
+
+        assertTrue("sendEmail should send to the project researchers that have an email", sent);
+        assertEquals("A PI or project researcher with no email should not be a recipient", 1, sentTo[0].length);
+        assertEquals("member@example.org", sentTo[0][0].toString());
+    }
+
     public final void testWarningNamesTheAction()
     {
         assertEquals("The warning for new time should say the time was scheduled",
@@ -94,7 +140,12 @@ public class ProjectInstrumentUsageUpdateEmailerTest extends TestCase
 
     private static boolean send(List<Researcher> admins, ProjectInstrumentUsageUpdateEmailer.MailSender mailSender)
     {
-        BilledProject project = new BilledProject();
+        return send(new BilledProject(), false, admins, mailSender);
+    }
+
+    private static boolean send(BilledProject project, boolean includeProjectResearchers, List<Researcher> admins,
+                                ProjectInstrumentUsageUpdateEmailer.MailSender mailSender)
+    {
         project.setTitle("Test project");
 
         MsInstrument instrument = new MsInstrument(1, "Lumos", "", true, true);
@@ -105,6 +156,6 @@ public class ProjectInstrumentUsageUpdateEmailerTest extends TestCase
 
         return ProjectInstrumentUsageUpdateEmailer.getInstance().sendEmail(project, instrument, user,
                 Collections.<UsageBlockBase>emptyList(), null, Action.ADDED, null,
-                false, admins, mailSender);
+                includeProjectResearchers, admins, mailSender);
     }
 }

@@ -685,6 +685,8 @@
 				draggable:false,
 				resizable:false,
 				title:title,
+				// Removes the redirect that showNotLoggedInDialog sets on this dialog.
+				close: null,
 				buttons: {
 				Ok: function() {
 					$( this ).dialog( "close" );
