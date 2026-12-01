@@ -55,4 +55,23 @@ public class HTAccessFileUtilsTest extends TestCase {
 		assertNull( "A missing path must not resolve to any directory",
 				HTAccessFileUtils.getDirectory( parent.resolve( "does_not_exist" ).toString() ) );
 	}
+
+	/**
+	 * Most data links point at a file such as interact.shtml. When that file is deleted or regenerated, the folder
+	 * holding it must still get its .htaccess file refreshed.
+	 */
+	public void testGetDirectoryReturnsTheParentOfAMissingFile() {
+		assertEquals( "A link to a missing file must use the folder that held the file", parent.toFile(),
+				HTAccessFileUtils.getDirectory( parent.resolve( "interact.shtml" ).toString() ) );
+	}
+
+	public void testGetDirectoryReturnsNullForAMissingFolderWithATrailingSlash() {
+		assertNull( "A link ending in a slash names a folder, so a missing one must not resolve to its parent",
+				HTAccessFileUtils.getDirectory( parent.resolve( "run.2" ) + "/" ) );
+	}
+
+	public void testGetDirectoryReturnsNullForAMissingFileInAMissingFolder() {
+		assertNull( "A missing file must not resolve to a folder that does not exist either",
+				HTAccessFileUtils.getDirectory( parent.resolve( "does_not_exist" ).resolve( "interact.shtml" ).toString() ) );
+	}
 }

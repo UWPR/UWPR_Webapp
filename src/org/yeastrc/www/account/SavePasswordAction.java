@@ -54,7 +54,7 @@ public class SavePasswordAction extends Action {
 		catch (IOException e) {
 			String reference = UUID.randomUUID().toString();
 			log.error("Error saving the data server password [" + reference + "] for user " + user.getUsername(), e);
-			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+			request.getSession().setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE,
 					getResources( request ).getMessage( "warning.htpasswd.password", reference ) );
 		}
 

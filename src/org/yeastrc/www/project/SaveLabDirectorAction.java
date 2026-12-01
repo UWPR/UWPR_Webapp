@@ -7,7 +7,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.*;
 import org.uwpr.AppProperties;
-import org.uwpr.htpasswd.HTAccessFileUtils;
 import org.uwpr.htpasswd.HTPasswdUserUtils;
 import org.uwpr.www.EmailUtils;
 import org.yeastrc.db.DBConnectionManager;
@@ -53,6 +52,9 @@ public class SaveLabDirectorAction extends Action {
 		
 		// Are we adding an existing user to the Lab Directors group?
 		int researcherId = ((AddLabDirectorForm)form).getResearcherId();
+
+		// Displayed only once the Lab Directors group step succeeds, since it says the Lab Director was added.
+		String htpasswdWarning = null;
 		
 		// There was no researcherID in the form, we are creating a new user first.
 		if(researcherId <= 0) {
@@ -194,8 +196,7 @@ public class SaveLabDirectorAction extends Action {
 				catch (IOException e) {
 					String reference = UUID.randomUUID().toString();
 					log.error("Error saving the data server password [" + reference + "] for user " + newUser.getUsername(), e);
-					request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
-							getResources( request ).getMessage( "warning.htpasswd.labdirector", reference ) );
+					htpasswdWarning = getResources( request ).getMessage( "warning.htpasswd.labdirector", reference );
 				}
 			}
 		}
@@ -226,6 +227,8 @@ public class SaveLabDirectorAction extends Action {
 		Researcher newLabDir = new Researcher();
 		newLabDir.load(researcherId);
 		request.setAttribute("labDirName", newLabDir.getListing());
+		if (htpasswdWarning != null)
+			request.getSession().setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE, htpasswdWarning );
 		// Forward them on to the happy success page!
 		return mapping.findForward("Success");
 	}

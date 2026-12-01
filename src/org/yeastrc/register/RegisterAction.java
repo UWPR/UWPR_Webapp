@@ -24,7 +24,6 @@ import org.apache.struts.action.ActionForm;
 import org.apache.struts.action.ActionForward;
 import org.apache.struts.action.ActionMapping;
 import org.apache.struts.action.ActionMessage;
-import org.uwpr.htpasswd.HTAccessFileUtils;
 import org.uwpr.htpasswd.HTPasswdUserUtils;
 import org.yeastrc.project.Researcher;
 import org.yeastrc.www.user.User;
@@ -108,7 +107,7 @@ public class RegisterAction extends Action {
 		catch (IOException e) {
 			String reference = UUID.randomUUID().toString();
 			log.error("Error saving the data server password [" + reference + "] for user " + username, e);
-			session.setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+			session.setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE,
 					getResources( request ).getMessage( "warning.htpasswd.register", reference ) );
 		}
 		

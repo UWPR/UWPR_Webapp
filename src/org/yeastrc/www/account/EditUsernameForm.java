@@ -27,6 +27,9 @@ public class EditUsernameForm extends ActionForm {
 		if (this.getUsername() == null || this.getUsername().length() < 1) {
 			errors.add("researcher", new ActionMessage("error.register.nousername"));
 		}
+		else if (this.getUsername().indexOf( ':' ) >= 0) {
+			errors.add("researcher", new ActionMessage("error.register.usernamecolon"));
+		}
 		if (this.getUsername2() == null || this.getUsername2().length() < 1) {
 			errors.add("researcher", new ActionMessage("error.register.nousername2"));
 		}

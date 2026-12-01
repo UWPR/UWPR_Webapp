@@ -9,7 +9,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.*;
 import org.uwpr.AppProperties;
-import org.uwpr.htpasswd.HTAccessFileUtils;
 import org.uwpr.htpasswd.HTPasswdUserUtils;
 import org.uwpr.www.EmailUtils;
 import org.yeastrc.db.DBConnectionManager;
@@ -193,7 +192,7 @@ public class SaveResearcherAction extends Action {
 			catch (IOException e) {
 				String reference = UUID.randomUUID().toString();
 				log.error("Error saving the data server password [" + reference + "] for user " + newUser.getUsername(), e);
-				request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+				request.getSession().setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE,
 						getResources( request ).getMessage( "warning.htpasswd.researcher", reference ) );
 			}
 		}

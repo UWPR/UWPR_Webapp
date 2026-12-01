@@ -94,7 +94,7 @@ public class SaveUsernameAction extends Action {
 
 		// No .htaccess file lists a user without data folders, so there is nothing to refresh.
 		if (htpasswdReference != null) {
-			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+			request.getSession().setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE,
 					getResources( request ).getMessage( "warning.htpasswd.username", htpasswdReference ) );
 			request.setAttribute("saved", "true");
 			return mapping.findForward("Success");

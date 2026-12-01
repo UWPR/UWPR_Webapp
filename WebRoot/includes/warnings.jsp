@@ -46,3 +46,21 @@
 </div>
 <% session.removeAttribute("htaccessWarning"); %>
 </logic:present>
+
+<logic:present name="htpasswdWarning" scope="session">
+
+<div id="wide-content" style="margin-bottom: 20px;">
+
+	<div class="box-style1">
+
+		<div class="content" style="text-align:center;">
+			<div style="color:red; width:60%; text-align:left;margin: 0 auto;">
+				<bean:write name="htpasswdWarning" scope="session"/>
+			</div>
+		</div>
+
+	</div>
+
+</div>
+<% session.removeAttribute("htpasswdWarning"); %>
+</logic:present>

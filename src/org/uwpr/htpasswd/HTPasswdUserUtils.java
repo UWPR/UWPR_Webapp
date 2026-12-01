@@ -19,6 +19,9 @@ import java.util.concurrent.TimeUnit;
  */
 public class HTPasswdUserUtils {
 
+	/** Session attribute that includes/warnings.jsp displays. */
+	public static final String WARNING_ATTRIBUTE = "htpasswdWarning";
+
 	/** Seconds to wait for the htpasswd program before giving up on it. */
 	private static final long TIMEOUT_SECONDS = 30;
 

@@ -223,7 +223,7 @@ public class HTAccessFileUtils {
 		 * require user john peter ben
 		 */
 		
-		// A missing path must not fall back to its parent, which would restrict access to the whole parent folder.
+		// A missing folder must not fall back to its parent, which would restrict access to the whole parent folder.
 		File file = getDirectory( directory );
 		if (file == null)
 			throw new IOException( "Data folder does not exist: " + directory );
@@ -282,7 +282,9 @@ public class HTAccessFileUtils {
 	}
 
 	/**
-	 * @return the path itself if it is a directory, the parent directory if it is a file, or null if it does not exist
+	 * A missing path whose last part has a file extension is taken to be a deleted file, so its parent directory
+	 * is returned if that exists. Any other missing path returns null.
+	 * @return the path itself if it is a directory, the parent directory if it is a file, or null otherwise
 	 */
 	static File getDirectory( String path ) {
 		File file = new File( path );
@@ -290,6 +292,16 @@ public class HTAccessFileUtils {
 			return file;
 		if (file.isFile())
 			return file.getParentFile();
+		if (!path.endsWith( "/" ) && hasFileExtension( file.getName() )) {
+			File parent = file.getParentFile();
+			if (parent != null && parent.isDirectory())
+				return parent;
+		}
 		return null;
+	}
+
+	private static boolean hasFileExtension( String name ) {
+		int dot = name.lastIndexOf( '.' );
+		return dot > 0 && dot < name.length() - 1;
 	}
 }
