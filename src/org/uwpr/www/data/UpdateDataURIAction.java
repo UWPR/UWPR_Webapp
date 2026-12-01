@@ -4,11 +4,13 @@
  */
 package org.uwpr.www.data;
 
-import java.util.Collections;
+import java.util.UUID;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.Action;
 import org.apache.struts.action.ActionErrors;
 import org.apache.struts.action.ActionForm;
@@ -34,6 +36,8 @@ import org.yeastrc.www.user.UserUtils;
  * @struts.action-forward name="Success" path="/viewProject.do" redirect="true"
  */
 public class UpdateDataURIAction extends Action {
+
+	private static final Logger log = LogManager.getLogger(UpdateDataURIAction.class);
 	/*
 	 * Generated Methods
 	 */
@@ -132,8 +136,10 @@ public class UpdateDataURIAction extends Action {
 		// The link stays saved when the .htaccess file cannot be written.
 		String failedDirectory = HTAccessFileUtils.getInstance().writeHTAccessFileForDataLink( project, uri );
 		if (failedDirectory != null) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Could not update access [" + reference + "] for project " + project.getID() + " in " + failedDirectory);
 			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
-					HTAccessFileUtils.failedDirectoriesWarning( Collections.singletonList( failedDirectory ) ) );
+					getResources( request ).getMessage( "warning.htaccess.folders", failedDirectory, reference ) );
 		}
 		
 		ActionForward af = mapping.findForward( "Success" ) ;

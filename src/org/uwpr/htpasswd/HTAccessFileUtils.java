@@ -174,14 +174,6 @@ public class HTAccessFileUtils {
 	}
 
 	/**
-	 * @return the warning to display when .htaccess files could not be written in the given directories
-	 */
-	public static String failedDirectoriesWarning( List<String> failedDirectories ) {
-		return "Access could not be updated for " + String.join( ", ", failedDirectories ) + ". The project's"
-				+ " researchers may not be able to open these data folders. Please contact UWPR staff.";
-	}
-
-	/**
 	 * Write the .htaccess file out for the supplied URL, providing access to all researchers in the
 	 * supplied project
 	 * @param project

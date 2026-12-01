@@ -17,6 +17,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 /**
  */
@@ -288,8 +289,11 @@ public class SaveBilledProjectAction extends Action {
 			failedDirectories = Collections.singletonList( "the data folders of project " + project.getID() );
 		}
 		if (!failedDirectories.isEmpty()) {
+			String reference = UUID.randomUUID().toString();
+			String folders = String.join( ", ", failedDirectories );
+			log.error("Could not update access [" + reference + "] for project " + project.getID() + " in " + folders);
 			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
-					HTAccessFileUtils.failedDirectoriesWarning( failedDirectories ) );
+					getResources( request ).getMessage( "warning.htaccess.folders", folders, reference ) );
 		}
 
 		// Go!

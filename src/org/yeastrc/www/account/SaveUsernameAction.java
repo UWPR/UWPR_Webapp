@@ -111,8 +111,11 @@ public class SaveUsernameAction extends Action {
 			}
 		}
 		if (!failedDirectories.isEmpty()) {
+			String reference = UUID.randomUUID().toString();
+			String folders = String.join( ", ", failedDirectories );
+			log.error("Could not update access [" + reference + "] for user " + username + " in " + folders);
 			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
-					HTAccessFileUtils.failedDirectoriesWarning( failedDirectories ) );
+					getResources( request ).getMessage( "warning.htaccess.folders", folders, reference ) );
 		}
 
 		request.setAttribute("saved", "true");
