@@ -1,5 +1,7 @@
 package org.yeastrc.www.project;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.*;
 import org.uwpr.htpasswd.HTAccessFileUtils;
 import org.yeastrc.data.InvalidIDException;
@@ -13,11 +15,14 @@ import org.yeastrc.www.user.UserUtils;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
  */
 public class SaveBilledProjectAction extends Action {
+
+	private static final Logger log = LogManager.getLogger(SaveBilledProjectAction.class);
 
 	public ActionForward execute( ActionMapping mapping,
 								  ActionForm form,
@@ -275,9 +280,17 @@ public class SaveBilledProjectAction extends Action {
 		
 		
 		// make sure htaccess file is current
+		List<String> failedDirectories;
 		try {
-			HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project );
-		} catch (Exception e) { ; }
+			failedDirectories = HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project );
+		} catch (Exception e) {
+			log.error("Error reading the data links of project " + project.getID(), e);
+			failedDirectories = Collections.singletonList( "the data folders of project " + project.getID() );
+		}
+		if (!failedDirectories.isEmpty()) {
+			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+					HTAccessFileUtils.failedDirectoriesWarning( failedDirectories ) );
+		}
 
 		// Go!
 		ActionForward fwd = new ActionForward(mapping.findForward("viewProject").getPath()+"?ID="+project.getID(), true);

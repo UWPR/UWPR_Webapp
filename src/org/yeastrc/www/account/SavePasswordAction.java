@@ -5,6 +5,7 @@
 
 package org.yeastrc.www.account;
 
+import java.io.IOException;
 import java.util.*;
 import javax.servlet.http.*;
 
@@ -44,14 +45,17 @@ public class SavePasswordAction extends Action {
 		// Now set the values in the user object
 		user.setPassword(password);
 		user.setLastPasswordChange(new Date());
-		
+
 		// Save the user to the database
 		user.save();
-		
-		// update this password in the htpasswd file
+
+		// A failed write leaves the data folders on the previous password. The user is warned and can retry.
 		try { HTPasswdUserUtils.getInstance().addUser( user.getUsername(), password ); }
-		catch (Exception e) {
-			log.error("Password could not be saved to " + HTPasswdUtils.PASSWORD_FILE, e);
+		catch (IOException e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error saving the data server password [" + reference + "] for user " + user.getUsername(), e);
+			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+					getResources( request ).getMessage( "warning.htpasswd.password", reference ) );
 		}
 
 		request.setAttribute("saved", "true");

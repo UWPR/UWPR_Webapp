@@ -9,16 +9,22 @@
 
 package org.yeastrc.register;
 
+import java.io.IOException;
+import java.util.UUID;
+
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.Action;
 import org.apache.struts.action.ActionErrors;
 import org.apache.struts.action.ActionForm;
 import org.apache.struts.action.ActionForward;
 import org.apache.struts.action.ActionMapping;
 import org.apache.struts.action.ActionMessage;
+import org.uwpr.htpasswd.HTAccessFileUtils;
 import org.uwpr.htpasswd.HTPasswdUserUtils;
 import org.yeastrc.project.Researcher;
 import org.yeastrc.www.user.User;
@@ -28,6 +34,8 @@ import org.yeastrc.www.user.UserUtils;
  * Implements the logic to register a user
  */
 public class RegisterAction extends Action {
+
+	private static final Logger log = LogManager.getLogger(RegisterAction.class);
 
 	public ActionForward execute( ActionMapping mapping,
 								  ActionForm form,
@@ -63,7 +71,7 @@ public class RegisterAction extends Action {
 			saveErrors( request, errors );
 			return mapping.findForward("Failure");
 		}
-	
+
 		// Create a new Researcher with this information
 		Researcher researcher = new Researcher();
 		researcher.setFirstName(firstName);
@@ -90,14 +98,19 @@ public class RegisterAction extends Action {
 		// Save the User
 		user.save();
 
-		// add this username/password to the htpasswd file
-		try { HTPasswdUserUtils.getInstance().addUser( username, password); }
-		catch (Exception e) { ; }
-		
 		// Save this user in their session, and consider them authenticated
 		HttpSession session = request.getSession();
 		session.removeAttribute("user");
 		session.setAttribute("user", user);
+
+		// A new account is on no project, so a failed write only matters once it is given data folders.
+		try { HTPasswdUserUtils.getInstance().addUser( username, password); }
+		catch (IOException e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error saving the data server password [" + reference + "] for user " + username, e);
+			session.setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+					getResources( request ).getMessage( "warning.htpasswd.register", reference ) );
+		}
 		
 		// Forward them on to the happy success page!
 		return mapping.findForward("Success");

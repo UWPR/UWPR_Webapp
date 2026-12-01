@@ -14,12 +14,16 @@ import org.yeastrc.www.user.User;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.IOException;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -29,6 +33,9 @@ import java.util.Set;
 public class HTAccessFileUtils {
 
 	private static final Logger log = LogManager.getLogger(HTAccessFileUtils.class);
+
+	/** Session attribute that includes/warnings.jsp displays. */
+	public static final String WARNING_ATTRIBUTE = "htaccessWarning";
 
 	// private constructor
 	private HTAccessFileUtils() { }
@@ -75,27 +82,105 @@ public class HTAccessFileUtils {
 	
 	
 	/**
-	 * Writes/replaces .htaccess files for all external data links associated with this project
+	 * Writes/replaces .htaccess files for all external data links associated with this project.
+	 * Links that are not data folders on this server, and folders that no longer exist, are skipped.
 	 * @param project
-	 * @throws Exception
+	 * @return the directories whose .htaccess file could not be written. Each failure is logged.
+	 * @throws Exception if the project's data links cannot be read
 	 */
-	public void refreshAllHTAccessFiles( Project project ) throws Exception {
-		
+	public List<String> refreshAllHTAccessFiles( Project project ) throws Exception {
+
 		if (project == null)
 			throw new Exception( "project is null." );
-		
-		// go through an write a new .htaccess file for all external data URLs for this project
+
+		List<String> failedDirectories = new ArrayList<>();
 		for ( DataURI uri : DataURISearcher.getInstance().searchByProject( project ) ) {
-		
-			// encapsulating in a try block, because I don't want to abort if one of the
-			// directories no longer exists
+
+			URL url;
 			try {
-				writeHTAccessFile( project, new URL( uri.getUri() ) );
-			} catch (Exception e) { ; }
+				url = new URL( uri.getUri() );
+			} catch (MalformedURLException e) {
+				continue;
+			}
+			if (!isLocalDataFolder( url ))
+				continue;
+
+			File directory = getDirectory( url.getPath() );
+			if (directory == null) {
+				log.warn( "Data folder for project " + project.getID() + " no longer exists: " + url.getPath() );
+				continue;
+			}
+
+			try {
+				writeHTAccessFile( project, url );
+			} catch (Exception e) {
+				log.error( "Error writing the .htaccess file for project " + project.getID() + " in " + directory, e );
+				failedDirectories.add( directory.toString() );
+			}
 		}
-				
+
+		return failedDirectories;
 	}
-	
+
+	/**
+	 * Writes the .htaccess file for one data link. Links that are not data folders on this server are skipped.
+	 * @return the directory whose .htaccess file could not be written, or null. A failure is logged.
+	 */
+	public String writeHTAccessFileForDataLink( Project project, String uri ) {
+		URL url;
+		try {
+			url = new URL( uri );
+		} catch (MalformedURLException e) {
+			return null;
+		}
+		if (!isLocalDataFolder( url ))
+			return null;
+
+		try {
+			writeHTAccessFile( project, url );
+			return null;
+		} catch (Exception e) {
+			log.error( "Error writing the .htaccess file for project " + project.getID() + " in " + url.getPath(), e );
+			return url.getPath();
+		}
+	}
+
+	/**
+	 * @return true if the user is on a project with a data link to an existing data folder on this server,
+	 * which refreshAllHTAccessFiles would write a .htaccess file for
+	 * @throws Exception if the user's projects or their data links cannot be read
+	 */
+	public static boolean hasLocalDataFolder( User user ) throws Exception {
+		for ( Project project : user.getProjects() ) {
+			for ( DataURI uri : DataURISearcher.getInstance().searchByProject( project ) ) {
+				URL url;
+				try {
+					url = new URL( uri.getUri() );
+				} catch (MalformedURLException e) {
+					continue;
+				}
+				if (isLocalDataFolder( url ) && getDirectory( url.getPath() ) != null)
+					return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @return true if the URL points to a data folder on this server, the only place writeHTAccessFile can write
+	 */
+	public static boolean isLocalDataFolder( URL url ) {
+		return url.getHost().equals( "proteomicsresource.washington.edu" ) && url.getPath().startsWith( "/net/pr/vol1" );
+	}
+
+	/**
+	 * @return the warning to display when .htaccess files could not be written in the given directories
+	 */
+	public static String failedDirectoriesWarning( List<String> failedDirectories ) {
+		return "Access could not be updated for " + String.join( ", ", failedDirectories ) + ". The project's"
+				+ " researchers may not be able to open these data folders. Please contact UWPR staff.";
+	}
+
 	/**
 	 * Write the .htaccess file out for the supplied URL, providing access to all researchers in the
 	 * supplied project
@@ -138,13 +223,14 @@ public class HTAccessFileUtils {
 		 * require user john peter ben
 		 */
 		
-		// make sure we're working with the directory
-		File file = new File( directory );
-		if (!file.isDirectory())
-			file = file.getParentFile();	
-		
+		// A missing path must not fall back to its parent, which would restrict access to the whole parent folder.
+		File file = getDirectory( directory );
+		if (file == null)
+			throw new IOException( "Data folder does not exist: " + directory );
+
 		File htaccess = new File( file, ".htaccess" );
-		if (htaccess.exists()) htaccess.delete();
+		if (htaccess.exists() && !htaccess.delete())
+			throw new IOException( "Could not delete " + htaccess );
 
 		try(FileWriter fw = new FileWriter( htaccess )) {
 			fw.write("AuthType Basic\n");
@@ -193,5 +279,17 @@ public class HTAccessFileUtils {
 				log.error("Error changing permissions on .htaccess file: " + htaccess.toString(), e);
 			}
 		}
+	}
+
+	/**
+	 * @return the path itself if it is a directory, the parent directory if it is a file, or null if it does not exist
+	 */
+	static File getDirectory( String path ) {
+		File file = new File( path );
+		if (file.isDirectory())
+			return file;
+		if (file.isFile())
+			return file.getParentFile();
+		return null;
 	}
 }

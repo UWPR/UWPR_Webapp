@@ -3,7 +3,7 @@
  */
 package org.uwpr.www.data;
 
-import java.net.URL;
+import java.util.Collections;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -95,7 +95,6 @@ public class SaveDataURIAction extends Action {
 		
 		try {
 			DataURISaver.getInstance().save( dataURI );
-			HTAccessFileUtils.getInstance().writeHTAccessFile(project, new URL( uri ) );
 		} catch (Exception e)
 		{
 			log.error("Error saving data URI.", e);
@@ -110,6 +109,13 @@ public class SaveDataURIAction extends Action {
 			ActionForward af = mapping.findForward( "Failure" ) ;
 			af = new ActionForward( af.getPath() + "?ID=" + project.getID(), af.getRedirect() ) ;
 			return af ;
+		}
+		
+		// The link stays saved when the .htaccess file cannot be written.
+		String failedDirectory = HTAccessFileUtils.getInstance().writeHTAccessFileForDataLink( project, uri );
+		if (failedDirectory != null) {
+			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+					HTAccessFileUtils.failedDirectoriesWarning( Collections.singletonList( failedDirectory ) ) );
 		}
 		
 		ActionForward af = mapping.findForward( "Success" ) ;

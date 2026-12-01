@@ -111,9 +111,19 @@ public class User implements IData {
 	 * @throws InvalidIDException if there is an invalid researcher ID associated with this User
 	 */
 	public void save() throws InvalidIDException, SQLException {
-
-		// Get our connection to the database.
 		Connection conn = getConnection();
+		try {
+			save( conn );
+		} finally {
+			try { conn.close(); } catch (SQLException e) { ; }
+		}
+	}
+
+	/**
+	 * Saves this object with the given connection and leaves the connection open, so the save can be part
+	 * of the caller's transaction.
+	 */
+	public void save( Connection conn ) throws InvalidIDException, SQLException {
 		Statement stmt = null;
 		ResultSet rs = null;
 
@@ -183,16 +193,12 @@ public class User implements IData {
 			
 			stmt.close();
 			stmt = null;
-			
-			conn.close();
-			conn = null;
 		}
 		catch(SQLException e) { throw e; }
 		catch(InvalidIDException e) { throw e; }
 		finally {
 
-			// Always make sure result sets and statements are closed,
-			// and the connection is returned to the pool
+			// Always make sure result sets and statements are closed
 			if (rs != null) {
 				try { rs.close(); } catch (SQLException e) { ; }
 				rs = null;
@@ -200,10 +206,6 @@ public class User implements IData {
 			if (stmt != null) {
 				try { stmt.close(); } catch (SQLException e) { ; }
 				stmt = null;
-			}
-			if (conn != null) {
-				try { conn.close(); } catch (SQLException e) { ; }
-				conn = null;
 			}
 		}
 	}

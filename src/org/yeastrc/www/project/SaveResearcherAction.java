@@ -5,10 +5,14 @@
 
 package org.yeastrc.www.project;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.*;
 import org.uwpr.AppProperties;
+import org.uwpr.htpasswd.HTAccessFileUtils;
 import org.uwpr.htpasswd.HTPasswdUserUtils;
 import org.uwpr.www.EmailUtils;
+import org.yeastrc.db.DBConnectionManager;
 import org.yeastrc.project.Researcher;
 import org.yeastrc.www.user.User;
 import org.yeastrc.www.user.UserUtils;
@@ -17,11 +21,17 @@ import javax.mail.Address;
 import javax.mail.internet.InternetAddress;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.UUID;
 
 /**
  * Controller class for editing a project.
  */
 public class SaveResearcherAction extends Action {
+
+	private static final Logger log = LogManager.getLogger(SaveResearcherAction.class);
 
 	public ActionForward execute( ActionMapping mapping,
 								  ActionForm form,
@@ -89,77 +99,102 @@ public class SaveResearcherAction extends Action {
 		researcher.setZipCode(zip);
 		researcher.setCountry(country);
 		
-		// Prepare and send the email
+		// Prepare the login, which is emailed to them
 		User newUser = null;
+		String newPassword = null;
 		if (sendEmail) {
 			// Generate a new password
-			String newPassword = UserUtils.generatePassword();
-			String newUsername = email;
+			newPassword = UserUtils.generatePassword();
 			newUser = new User();
-
-			// Set the password in the user and save it.
-			newUser.setUsername(newUsername);
+			newUser.setUsername(email);
 			newUser.setPassword(newPassword);
+		}
 
-			// add them to the htpasswd file
-			try { HTPasswdUserUtils.getInstance().addUser( newUsername, newPassword); }
-			catch (Exception e) { ; }
-			
-			// Generate and send the email to the user.
+		// The researcher and their login are committed only after the email with the login is sent, so a
+		// failed send adds nothing.
+		Connection conn = null;
+		boolean committed = false;
+		try {
+			conn = DBConnectionManager.getMainDbConnection();
+			conn.setAutoCommit(false);
+
+			// Save the researcher to the database
 			try {
-
-			   // set the to address
-				Address[] toAddress = InternetAddress.parse(email);
-
-			   // set the message body
-				String text = "Greetings " + firstName + " " + lastName + ",\n\n";
-
-				text += "A new account has been created for you at " + AppProperties.getHost() + " by\n";
-				text += ((Researcher)(user.getResearcher())).getFirstName() + " ";
-				text += ((Researcher)(user.getResearcher())).getLastName() + ".\n\n";
-				text += "You can log into the site using the username and password given below to\n";
-				text += "manage data for projects with which you are affiliated.\n\n";
-				text += "You can also use this username and password to request new collaborations\n";
-				text += "with the UW Proteomics Resource.\n\n";
-				text += "Your login information:\n";
-				text += "Username: " + newUsername + "\n";
-				text += "Password: " + newPassword + "\n\n";
-				text += "Thank you,\nThe UW Proteomics Resource\n";
-
-			   // send the message
-				EmailUtils.sendMail("UWPR Registration Information", text, toAddress);
-		   }
-			catch (Exception e)
-			{
+				researcher.save( conn );
+				if (newUser != null) {
+					newUser.setResearcher(researcher);
+					newUser.save( conn );
+				}
+			} catch (Exception e) {
+				log.error("Error saving new researcher " + email, e);
 				ActionErrors errors = new ActionErrors();
-				errors.add("email", new ActionMessage("error.email.message", "new account", e.toString()));
+				errors.add("email", new ActionMessage("error.researcher.saveerror"));
+				saveErrors( request, errors );
+				return mapping.findForward("Failure");
+			}
+
+			if (newUser != null) {
+				String newUsername = newUser.getUsername();
+				try {
+					// set the to address
+					Address[] toAddress = InternetAddress.parse(email);
+
+					// set the message body
+					String text = "Greetings " + firstName + " " + lastName + ",\n\n";
+
+					text += "A new account has been created for you at " + AppProperties.getHost() + " by\n";
+					text += ((Researcher)(user.getResearcher())).getFirstName() + " ";
+					text += ((Researcher)(user.getResearcher())).getLastName() + ".\n\n";
+					text += "You can log into the site using the username and password given below to\n";
+					text += "manage data for projects with which you are affiliated.\n\n";
+					text += "You can also use this username and password to request new collaborations\n";
+					text += "with the UW Proteomics Resource.\n\n";
+					text += "Your login information:\n";
+					text += "Username: " + newUsername + "\n";
+					text += "Password: " + newPassword + "\n\n";
+					text += "Thank you,\nThe UW Proteomics Resource\n";
+
+					// send the message
+					EmailUtils.sendMail("UWPR Registration Information", text, toAddress);
+				}
+				catch (Exception e) {
+					String reference = UUID.randomUUID().toString();
+					log.error("Error sending the new account email [" + reference + "] to " + email, e);
+					ActionErrors errors = new ActionErrors();
+					errors.add("email", new ActionMessage("error.researcher.emailfailed", reference));
+					saveErrors( request, errors );
+					return mapping.findForward("Failure");
+				}
+			}
+
+			try {
+				conn.commit();
+				committed = true;
+			}
+			catch (SQLException e) {
+				String reference = UUID.randomUUID().toString();
+				log.error("Error saving new researcher [" + reference + "] " + email, e);
+				ActionErrors errors = new ActionErrors();
+				if (newUser != null)
+					errors.add("email", new ActionMessage("error.researcher.savefailed", reference));
+				else
+					errors.add("email", new ActionMessage("error.researcher.saveerror"));
 				saveErrors( request, errors );
 				return mapping.findForward("Failure");
 			}
 		}
-
-
-
-		// Save the researcher to the database
-		try {
-			researcher.save();
-		} catch (Exception e) {
-			// Invalid email address format
-			ActionErrors errors = new ActionErrors();
-			errors.add("email", new ActionMessage("error.researcher.saveerror"));
-			saveErrors( request, errors );
-			return mapping.findForward("Failure");
+		finally {
+			DBConnectionManager.endTransactionAndClose( conn, committed );
 		}
 
+		// A new account is on no project, so a failed write only matters once it is given data folders.
 		if (newUser != null) {
-			newUser.setResearcher(researcher);
-			try { newUser.save(); }
-			catch (Exception e) {
-				// Invalid email address format
-				ActionErrors errors = new ActionErrors();
-				errors.add("email", new ActionMessage("error.researcher.usersaveerror"));
-				saveErrors( request, errors );
-				return mapping.findForward("Failure");
+			try { HTPasswdUserUtils.getInstance().addUser( newUser.getUsername(), newPassword ); }
+			catch (IOException e) {
+				String reference = UUID.randomUUID().toString();
+				log.error("Error saving the data server password [" + reference + "] for user " + newUser.getUsername(), e);
+				request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+						getResources( request ).getMessage( "warning.htpasswd.researcher", reference ) );
 			}
 		}
 		
