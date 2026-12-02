@@ -52,12 +52,10 @@ public class SaveLabDirectorAction extends Action {
 		
 		// Are we adding an existing user to the Lab Directors group?
 		int researcherId = ((AddLabDirectorForm)form).getResearcherId();
-
-		// Displayed only once the Lab Directors group step succeeds, since it says the Lab Director was added.
-		String htpasswdWarning = null;
 		
 		// There was no researcherID in the form, we are creating a new user first.
-		if(researcherId <= 0) {
+		boolean newResearcher = researcherId <= 0;
+		if(newResearcher) {
 			
 			// The Researcher we're creating.
 			Researcher researcher = new Researcher();
@@ -126,6 +124,7 @@ public class SaveLabDirectorAction extends Action {
 						newUser.setResearcher(researcher);
 						newUser.save( conn );
 					}
+					Groups.getInstance().addToGroup( "Lab Directors", researcher.getID(), conn );
 				} catch (Exception e) {
 					log.error("Error saving new researcher " + email, e);
 					ActionErrors errors = new ActionErrors();
@@ -189,6 +188,8 @@ public class SaveLabDirectorAction extends Action {
 			}
 
 			researcherId = researcher.getID();
+			try { Groups.getInstance().reloadGroups(); }
+			catch (SQLException e) { log.error("Error reloading the groups after adding Lab Director " + researcherId, e); }
 
 			// A new account is on no project, so a failed write only matters once it is given data folders.
 			if (newUser != null) {
@@ -196,39 +197,39 @@ public class SaveLabDirectorAction extends Action {
 				catch (IOException e) {
 					String reference = UUID.randomUUID().toString();
 					log.error("Error saving the data server password [" + reference + "] for user " + newUser.getUsername(), e);
-					htpasswdWarning = getResources( request ).getMessage( "warning.htpasswd.labdirector", reference );
+					request.getSession().setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE,
+							getResources( request ).getMessage( "warning.htpasswd.labdirector", reference ) );
 				}
 			}
 		}
+		else {
+			log.info("Adding lab director. ID: "+researcherId+". Requesting user: "+user.getID()+"; "+user.getResearcher().getLastName());
 		
-		log.info("Adding lab director. ID: "+researcherId+". Requesting user: "+user.getID()+"; "+user.getResearcher().getLastName());
-		
-		// Add this researcher to the "Lab Directors" group
-		Groups groupMan = Groups.getInstance();
-		try {
-			// First check if this researcher is already a Lab Director
-			boolean member = groupMan.isMember(researcherId, "Lab Directors");
-			if(member) {
+			// Add this researcher to the "Lab Directors" group. A new researcher was added inside the transaction above.
+			Groups groupMan = Groups.getInstance();
+			try {
+				// First check if this researcher is already a Lab Director
+				boolean member = groupMan.isMember(researcherId, "Lab Directors");
+				if(member) {
+					ActionErrors errors = new ActionErrors();
+					errors.add("project", new ActionMessage("error.labdir.exists"));
+					saveErrors( request, errors );
+					return mapping.findForward("Failure");
+				}
+				else {
+					groupMan.addToGroup("Lab Directors", researcherId);
+				}
+			} catch (Exception e) {
 				ActionErrors errors = new ActionErrors();
-				errors.add("project", new ActionMessage("error.labdir.exists"));
+				errors.add("access", new ActionMessage("error.groups.adddberror"));
 				saveErrors( request, errors );
 				return mapping.findForward("Failure");
 			}
-			else {
-				groupMan.addToGroup("Lab Directors", researcherId);
-			}
-		} catch (Exception e) {
-			ActionErrors errors = new ActionErrors();
-			errors.add("access", new ActionMessage("error.groups.adddberror"));
-			saveErrors( request, errors );
-			return mapping.findForward("Failure");
 		}
 
 		Researcher newLabDir = new Researcher();
 		newLabDir.load(researcherId);
 		request.setAttribute("labDirName", newLabDir.getListing());
-		if (htpasswdWarning != null)
-			request.getSession().setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE, htpasswdWarning );
 		// Forward them on to the happy success page!
 		return mapping.findForward("Success");
 	}
