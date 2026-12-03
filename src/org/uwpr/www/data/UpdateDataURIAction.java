@@ -4,11 +4,13 @@
  */
 package org.uwpr.www.data;
 
-import java.net.URL;
+import java.util.UUID;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.Action;
 import org.apache.struts.action.ActionErrors;
 import org.apache.struts.action.ActionForm;
@@ -34,6 +36,8 @@ import org.yeastrc.www.user.UserUtils;
  * @struts.action-forward name="Success" path="/viewProject.do" redirect="true"
  */
 public class UpdateDataURIAction extends Action {
+
+	private static final Logger log = LogManager.getLogger(UpdateDataURIAction.class);
 	/*
 	 * Generated Methods
 	 */
@@ -61,7 +65,7 @@ public class UpdateDataURIAction extends Action {
 		Project project = null;
 		int projectID = ((UpdateDataURIForm)(form)).getProjectID();
 		int dataID = ((UpdateDataURIForm)form).getDataID();
-		String uri = ((UpdateDataURIForm)(form)).getUri();
+		String uri = HTAccessFileUtils.normalizeDataLink( ((UpdateDataURIForm)(form)).getUri() );
 		String comments = ((UpdateDataURIForm)(form)).getComments();
 		
 		try {
@@ -110,24 +114,44 @@ public class UpdateDataURIAction extends Action {
 			af = new ActionForward( af.getPath() + "?ID=" + project.getID(), af.getRedirect() ) ;
 			return af ;
 		}
-		
+
+		// An unchanged link is not checked, so its comments can be edited after its file or folder is removed.
+		String missingPath = uri.equals( HTAccessFileUtils.normalizeDataLink( dataURI.getUri() ) )
+				? null : HTAccessFileUtils.getMissingDataPath( uri );
+		if (missingPath != null) {
+			ActionErrors errors = new ActionErrors();
+			errors.add("upload", new ActionMessage("error.upload.path.missing", missingPath));
+			saveErrors( request, errors );
+
+			ActionForward af = mapping.findForward( "Failure" ) ;
+			af = new ActionForward( af.getPath() + "?ID=" + project.getID(), af.getRedirect() ) ;
+			return af ;
+		}
+
 		dataURI.setUri( uri );
 		dataURI.setComments( comments );
 		
 		try {
 			DataURISaver.getInstance().save( dataURI );
-			HTAccessFileUtils.getInstance().writeHTAccessFile(project, new URL( uri ) );
-		} catch (Exception e) { ; }
-		
-		// we had difficulty saving this to the database
-		if (dataURI.getId() == 0) {
+		} catch (Exception e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error saving data link " + dataID + " [" + reference + "] for project " + project.getID(), e);
 			ActionErrors errors = new ActionErrors();
-			errors.add("upload", new ActionMessage("error.upload.save.error"));
+			errors.add("upload", new ActionMessage("error.upload.save.error", reference));
 			saveErrors( request, errors );
-			
+
 			ActionForward af = mapping.findForward( "Failure" ) ;
 			af = new ActionForward( af.getPath() + "?ID=" + project.getID(), af.getRedirect() ) ;
 			return af ;
+		}
+		
+		// The link stays saved when the .htaccess file cannot be written.
+		String failedDirectory = HTAccessFileUtils.getInstance().writeHTAccessFileForDataLink( project, uri );
+		if (failedDirectory != null) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Could not update access [" + reference + "] for project " + project.getID() + " in " + failedDirectory);
+			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
+					getResources( request ).getMessage( "warning.htaccess.folders", failedDirectory, reference ) );
 		}
 		
 		ActionForward af = mapping.findForward( "Success" ) ;

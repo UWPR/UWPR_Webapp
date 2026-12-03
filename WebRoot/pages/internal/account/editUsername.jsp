@@ -32,6 +32,12 @@
     <TD VALIGN="top"><html:text property="username2" size="30" maxlength="255"/></TD>
    </TR>
 
+   <TR>
+    <TD VALIGN="top"><B>Current Password:</B></TD>
+    <TD VALIGN="top"><html:password property="password" size="30" maxlength="255" redisplay="false"/><BR>
+     <SPAN style="font-size:8pt;">Your password is needed to update the login for your data folders.</SPAN></TD>
+   </TR>
+
   </TABLE>
 
   <P><html:submit value="SAVE"/>

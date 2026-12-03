@@ -96,9 +96,19 @@ public class Researcher implements Comparable, IData {
 	 * @throws SQLException If there is a problem interracting with the database
 	 */
 	public void save() throws InvalidIDException, SQLException {
-
-		// Get our connection to the database.
 		Connection conn = getConnection();
+		try {
+			save( conn );
+		} finally {
+			try { conn.close(); } catch (SQLException e) { ; }
+		}
+	}
+
+	/**
+	 * Saves this object with the given connection and leaves the connection open, so the save can be part
+	 * of the caller's transaction.
+	 */
+	public void save( Connection conn ) throws InvalidIDException, SQLException {
 		Statement stmt = null;
 		ResultSet rs = null;
 
@@ -206,16 +216,12 @@ public class Researcher implements Comparable, IData {
 			
 			stmt.close();
 			stmt = null;
-			
-			conn.close();
-			conn = null;
 		}
 		catch(SQLException e) { throw e; }
 		catch(InvalidIDException e) { throw e; }
 		finally {
 
-			// Always make sure result sets and statements are closed,
-			// and the connection is returned to the pool
+			// Always make sure result sets and statements are closed
 			if (rs != null) {
 				try { rs.close(); } catch (SQLException e) { ; }
 				rs = null;
@@ -223,10 +229,6 @@ public class Researcher implements Comparable, IData {
 			if (stmt != null) {
 				try { stmt.close(); } catch (SQLException e) { ; }
 				stmt = null;
-			}
-			if (conn != null) {
-				try { conn.close(); } catch (SQLException e) { ; }
-				conn = null;
 			}
 		}
 	}

@@ -385,6 +385,23 @@ public class Groups {
 		this.reloadGroups();
 	}
 
+    /**
+     * Adds a researcher to a group with the given connection and leaves the connection open, so the insert can be
+     * part of the caller's transaction. The caller calls reloadGroups() after committing.
+     * @throws SQLException if the group does not exist or the insert fails
+     */
+    public void addToGroup(String groupName, int researcherID, Connection conn) throws SQLException {
+        int groupID = this.getGroupID(groupName);
+        if (groupID == 0)
+            throw new SQLException("No group named " + groupName);
+
+        try (PreparedStatement stmt = conn.prepareStatement("INSERT INTO tblYRCGroupMembers (groupID, researcherID) VALUES (?, ?)")) {
+            stmt.setInt(1, groupID);
+            stmt.setInt(2, researcherID);
+            stmt.executeUpdate();
+        }
+    }
+
     private Connection getConnection() throws SQLException
     {
         return DBConnectionManager.getMainDbConnection();
