@@ -31,14 +31,18 @@ public class SavePasswordAction extends Action {
 		String password;
 		
 		// User making this request
-		User user = UserUtils.getUser(request);
-		if (user == null) {
+		User sessionUser = UserUtils.getUser(request);
+		if (sessionUser == null) {
 			ActionErrors errors = new ActionErrors();
 			errors.add("password", new ActionMessage("error.login.notloggedin"));
 			saveErrors( request, errors );
 			return mapping.findForward("authenticate");
 		}
-		
+
+		// The session copy keeps the username from sign-in, which a change in another session makes out of date.
+		User user = new User();
+		user.load( sessionUser.getResearcher().getID() );
+
 		// Set our variables from the form
 		password = ((EditPasswordForm)form).getPassword();
 		
@@ -48,6 +52,7 @@ public class SavePasswordAction extends Action {
 
 		// Save the user to the database
 		user.save();
+		request.getSession().setAttribute( "user", user );
 
 		// A failed write leaves the data folders on the previous password. The user is warned and can retry.
 		try { HTPasswdUserUtils.getInstance().addUser( user.getUsername(), password ); }

@@ -38,13 +38,17 @@ public class SaveUsernameAction extends Action {
 		String username;
 
 		// User making this request
-		User user = UserUtils.getUser(request);
-		if (user == null) {
+		User sessionUser = UserUtils.getUser(request);
+		if (sessionUser == null) {
 			ActionErrors errors = new ActionErrors();
 			errors.add("username", new ActionMessage("error.login.notloggedin"));
 			saveErrors( request, errors );
 			return mapping.findForward("authenticate");
 		}
+
+		// The session copy keeps the password from sign-in, which a change in another session makes out of date.
+		User user = new User();
+		user.load( sessionUser.getResearcher().getID() );
 
 		// Set our variables from the form
 		username = ((EditUsernameForm)form).getUsername();
@@ -91,6 +95,7 @@ public class SaveUsernameAction extends Action {
 
 		// Save the user to the database
 		user.save();
+		request.getSession().setAttribute( "user", user );
 
 		// No .htaccess file lists a user without data folders, so there is nothing to refresh.
 		if (htpasswdReference != null) {
@@ -104,7 +109,7 @@ public class SaveUsernameAction extends Action {
 		List<String> failedDirectories = new ArrayList<>();
 		for (Project project : user.getProjects()) {
 			try {
-				failedDirectories.addAll( HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project ) );
+				failedDirectories.addAll( HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project ).failedDirectories );
 			} catch (Exception e) {
 				log.error("Error reading the data links of project " + project.getID(), e);
 				failedDirectories.add( "the data folders of project " + project.getID() );

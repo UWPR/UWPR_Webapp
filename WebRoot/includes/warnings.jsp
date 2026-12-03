@@ -23,7 +23,7 @@
 <% session.removeAttribute("schedulerWarning"); %>
 </logic:present>
 
-<logic:present name="htaccessWarning" scope="session">
+<% if (session.getAttribute("htaccessWarning") != null || session.getAttribute("htaccessLinkWarning") != null) { %>
 
 <div id="wide-content" style="margin-bottom: 20px;">
 
@@ -37,15 +37,20 @@
 
 		<div class="content" style="text-align:center;">
 			<div style="color:red; width:60%; text-align:left;margin: 0 auto;">
-				<bean:write name="htaccessWarning" scope="session"/>
+				<logic:present name="htaccessWarning" scope="session">
+					<p><bean:write name="htaccessWarning" scope="session"/></p>
+				</logic:present>
+				<logic:present name="htaccessLinkWarning" scope="session">
+					<p><bean:write name="htaccessLinkWarning" scope="session"/></p>
+				</logic:present>
 			</div>
 		</div>
 
 	</div>
 
 </div>
-<% session.removeAttribute("htaccessWarning"); %>
-</logic:present>
+<% session.removeAttribute("htaccessWarning"); session.removeAttribute("htaccessLinkWarning"); %>
+<% } %>
 
 <logic:present name="htpasswdWarning" scope="session">
 

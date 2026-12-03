@@ -282,11 +282,15 @@ public class SaveBilledProjectAction extends Action {
 		
 		// make sure htaccess file is current
 		List<String> failedDirectories;
+		List<String> unusableLinks;
 		try {
-			failedDirectories = HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project );
+			HTAccessFileUtils.RefreshResult refresh = HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project );
+			failedDirectories = refresh.failedDirectories;
+			unusableLinks = refresh.unusableLinks;
 		} catch (Exception e) {
 			log.error("Error reading the data links of project " + project.getID(), e);
 			failedDirectories = Collections.singletonList( "the data folders of project " + project.getID() );
+			unusableLinks = Collections.emptyList();
 		}
 		if (!failedDirectories.isEmpty()) {
 			String reference = UUID.randomUUID().toString();
@@ -294,6 +298,10 @@ public class SaveBilledProjectAction extends Action {
 			log.error("Could not update access [" + reference + "] for project " + project.getID() + " in " + folders);
 			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
 					getResources( request ).getMessage( "warning.htaccess.folders", folders, reference ) );
+		}
+		if (!unusableLinks.isEmpty()) {
+			request.getSession().setAttribute( HTAccessFileUtils.LINK_WARNING_ATTRIBUTE,
+					getResources( request ).getMessage( "warning.htaccess.unusable", String.join( ", ", unusableLinks ) ) );
 		}
 
 		// Go!

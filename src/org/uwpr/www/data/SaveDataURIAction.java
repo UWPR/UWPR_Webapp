@@ -49,7 +49,7 @@ public class SaveDataURIAction extends Action {
 
 		Project project = null;
 		int projectID = ((DataURIForm)(form)).getProjectID();
-		String uri = ((DataURIForm)(form)).getUri();
+		String uri = HTAccessFileUtils.normalizeDataLink( ((DataURIForm)(form)).getUri() );
 		String comments = ((DataURIForm)(form)).getComments();
 		
 		try {
@@ -88,24 +88,31 @@ public class SaveDataURIAction extends Action {
 			return af ;
 		}
 
+		String missingPath = HTAccessFileUtils.getMissingDataPath( uri );
+		if (missingPath != null) {
+			ActionErrors errors = new ActionErrors();
+			errors.add("upload", new ActionMessage("error.upload.path.missing", missingPath));
+			saveErrors( request, errors );
+
+			ActionForward af = mapping.findForward( "Failure" ) ;
+			af = new ActionForward( af.getPath() + "?ID=" + project.getID(), af.getRedirect() ) ;
+			return af ;
+		}
+
 		DataURI dataURI = new DataURI();
 		dataURI.setUri( uri );
 		dataURI.setComments( comments );
 		dataURI.setProject( project );
-		
+
 		try {
 			DataURISaver.getInstance().save( dataURI );
-		} catch (Exception e)
-		{
-			log.error("Error saving data URI.", e);
-		}
-		
-		// we had difficulty saving this to the database
-		if (dataURI.getId() == 0) {
+		} catch (Exception e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error saving the data link [" + reference + "] for project " + project.getID(), e);
 			ActionErrors errors = new ActionErrors();
-			errors.add("upload", new ActionMessage("error.upload.save.error"));
+			errors.add("upload", new ActionMessage("error.upload.save.error", reference));
 			saveErrors( request, errors );
-			
+
 			ActionForward af = mapping.findForward( "Failure" ) ;
 			af = new ActionForward( af.getPath() + "?ID=" + project.getID(), af.getRedirect() ) ;
 			return af ;

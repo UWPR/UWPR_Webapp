@@ -2,6 +2,7 @@ package org.uwpr.htpasswd;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -57,21 +58,90 @@ public class HTAccessFileUtilsTest extends TestCase {
 	}
 
 	/**
-	 * Most data links point at a file such as interact.shtml. When that file is deleted or regenerated, the folder
-	 * holding it must still get its .htaccess file refreshed.
+	 * A missing folder named like a file, such as run.2, cannot be told apart from a deleted file. Resolving either
+	 * to the parent would restrict access to everything in the parent folder.
 	 */
-	public void testGetDirectoryReturnsTheParentOfAMissingFile() {
-		assertEquals( "A link to a missing file must use the folder that held the file", parent.toFile(),
+	public void testGetDirectoryReturnsNullForAMissingPathWithAFileExtension() {
+		assertNull( "A missing path with a file extension must not resolve to its parent",
+				HTAccessFileUtils.getDirectory( parent.resolve( "run.2" ).toString() ) );
+		assertNull( "A missing file must not resolve to its parent",
 				HTAccessFileUtils.getDirectory( parent.resolve( "interact.shtml" ).toString() ) );
 	}
 
-	public void testGetDirectoryReturnsNullForAMissingFolderWithATrailingSlash() {
-		assertNull( "A link ending in a slash names a folder, so a missing one must not resolve to its parent",
-				HTAccessFileUtils.getDirectory( parent.resolve( "run.2" ) + "/" ) );
+	public void testNormalizeDataLinkRewritesOlderFormsOfADataLink() {
+		String expected = "https://proteomicsresource.washington.edu/net/pr/vol1/ProteomicsResource/run/data.html";
+		String[] links = {
+				"  https://proteomicsresource.washington.edu/net/pr/vol1/ProteomicsResource/run/data.html ",
+				"https://proteomicsresource.washington.edu//net/pr/vol1/ProteomicsResource/run/data.html",
+				"//proteomicsresource.washington.edu/net/pr/vol1/ProteomicsResource/run/data.html",
+				"/net/pr/vol1/ProteomicsResource/run/data.html",
+				expected };
+		for (String link : links)
+			assertEquals( "The link must be rewritten as a full link to the data server: [" + link + "]", expected,
+					HTAccessFileUtils.normalizeDataLink( link ) );
 	}
 
-	public void testGetDirectoryReturnsNullForAMissingFileInAMissingFolder() {
-		assertNull( "A missing file must not resolve to a folder that does not exist either",
-				HTAccessFileUtils.getDirectory( parent.resolve( "does_not_exist" ).resolve( "interact.shtml" ).toString() ) );
+	public void testNormalizeDataLinkKeepsHttp() {
+		assertEquals( "The scheme of a full link must be kept",
+				"http://proteomicsresource.washington.edu/net/pr/vol1/ProteomicsResource/run",
+				HTAccessFileUtils.normalizeDataLink( "http://proteomicsresource.washington.edu//net/pr/vol1/ProteomicsResource/run" ) );
+	}
+
+	public void testNormalizeDataLinkOnlyTrimsOtherLinks() {
+		assertEquals( "A link to another server must only be trimmed",
+				"http://gabbro.gs.washington.edu/mascot/cgi/master_results.pl?file=../data/F001248.dat",
+				HTAccessFileUtils.normalizeDataLink( " http://gabbro.gs.washington.edu/mascot/cgi/master_results.pl?file=../data/F001248.dat" ) );
+		assertEquals( "A link outside /net/pr/vol1 must only be trimmed",
+				"https://proteomicsresource.washington.edu/dist/hoofnagle",
+				HTAccessFileUtils.normalizeDataLink( "https://proteomicsresource.washington.edu/dist/hoofnagle" ) );
+		assertEquals( "A path that only starts like /net/pr/vol1 must not be rewritten", "/net/pr/vol10/run",
+				HTAccessFileUtils.normalizeDataLink( "/net/pr/vol10/run" ) );
+		assertNull( "null must stay null", HTAccessFileUtils.normalizeDataLink( null ) );
+	}
+
+	public void testGetMissingDataPathIgnoresOtherLinks() {
+		assertNull( "A link that is not to a data folder on this server must not be checked",
+				HTAccessFileUtils.getMissingDataPath( "https://proteomicsresource.washington.edu/dist/hoofnagle" ) );
+		assertNull( "A link in an older form is not a data folder link until it is normalized",
+				HTAccessFileUtils.getMissingDataPath( "/net/pr/vol1/does_not_exist" ) );
+	}
+
+	public void testGetMissingDataPathReturnsTheMissingPath() {
+		String path = "/net/pr/vol1/htaccesstest_does_not_exist/run.2";
+		assertEquals( "A data folder link whose path does not exist must return the path", path,
+				HTAccessFileUtils.getMissingDataPath( "https://proteomicsresource.washington.edu" + path ) );
+	}
+
+	public void testGetMissingDataPathDecodesTheLink() {
+		assertEquals( "%20 in a link must be checked as a space, and + kept as is",
+				"/net/pr/vol1/htaccesstest_does_not_exist/My Run+2",
+				HTAccessFileUtils.getMissingDataPath(
+						"https://proteomicsresource.washington.edu/net/pr/vol1/htaccesstest_does_not_exist/My%20Run+2" ) );
+		assertEquals( "A path with an invalid escape must be checked as entered",
+				"/net/pr/vol1/htaccesstest_does_not_exist/100%run",
+				HTAccessFileUtils.getMissingDataPath(
+						"https://proteomicsresource.washington.edu/net/pr/vol1/htaccesstest_does_not_exist/100%run" ) );
+	}
+
+	public void testNormalizeDataLinkLowerCasesTheSchemeAndHost() {
+		assertEquals( "The scheme and host must be written in lower case",
+				"https://proteomicsresource.washington.edu/net/pr/vol1/ProteomicsResource/run",
+				HTAccessFileUtils.normalizeDataLink( "HTTPS://ProteomicsResource.washington.edu/net/pr/vol1/ProteomicsResource/run" ) );
+		assertEquals( "A path in another case must not be rewritten", "/NET/pr/vol1/run",
+				HTAccessFileUtils.normalizeDataLink( "/NET/pr/vol1/run" ) );
+	}
+
+	public void testIsLocalDataFolderMatchesTheHostInAnyCase() throws Exception {
+		assertTrue( "The host must match in any case", HTAccessFileUtils.isLocalDataFolder(
+				new URL( "https://ProteomicsResource.washington.edu/net/pr/vol1/run" ) ) );
+	}
+
+	public void testIsLocalDataFolderRequiresThePathToBeUnderTheDataRoot() throws Exception {
+		assertTrue( "The data root itself is a data folder", HTAccessFileUtils.isLocalDataFolder(
+				new URL( "https://proteomicsresource.washington.edu/net/pr/vol1" ) ) );
+		assertFalse( "A path that only starts like /net/pr/vol1 is not a data folder", HTAccessFileUtils.isLocalDataFolder(
+				new URL( "https://proteomicsresource.washington.edu/net/pr/vol10/run" ) ) );
+		assertNull( "A link outside /net/pr/vol1 must not be checked", HTAccessFileUtils.getMissingDataPath(
+				"https://proteomicsresource.washington.edu/net/pr/vol10/htaccesstest_does_not_exist" ) );
 	}
 }
