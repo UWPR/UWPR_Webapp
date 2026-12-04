@@ -58,6 +58,10 @@ public class HTPasswdUserUtils {
 			throw new IOException( "Username is empty." );
 		if (user.contains( ":" ))
 			throw new IOException( "Username \"" + user + "\" contains a colon, which the password file does not allow." );
+		// htpasswd writes a newline in a username into the file, which then holds an extra line.
+		if (user.chars().anyMatch( Character::isISOControl ))
+			throw new IOException( "Username \"" + user.replaceAll( "\\p{Cntrl}", "?" )
+					+ "\" contains a control character, which the password file does not allow." );
 		if (password == null || password.isEmpty())
 			throw new IOException( "Password for user " + user + " is empty." );
 
@@ -94,18 +98,17 @@ public class HTPasswdUserUtils {
 			// The process may exit before reading its input. The exit code reports that failure.
 		}
 
+		// A process that is still running is left to finish. htpasswd empties the password file before copying the
+		// new entries into it, so killing it can leave the file empty or cut short.
 		boolean finished;
 		try {
 			finished = process.waitFor( timeoutSeconds, TimeUnit.SECONDS );
 		} catch (InterruptedException e) {
-			process.destroyForcibly();
 			Thread.currentThread().interrupt();
 			throw new IOException( "Interrupted while waiting for " + command.get( 0 ) + ".", e );
 		}
-		if (!finished) {
-			process.destroyForcibly();
+		if (!finished)
 			throw new IOException( command.get( 0 ) + " did not finish within " + timeoutSeconds + " seconds." );
-		}
 
 		String text = output.join().trim();
 		int exitCode = process.exitValue();

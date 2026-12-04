@@ -17,6 +17,7 @@ import org.apache.struts.action.ActionForm;
 import org.apache.struts.action.ActionForward;
 import org.apache.struts.action.ActionMapping;
 import org.apache.struts.action.ActionMessage;
+import org.apache.struts.util.ResponseUtils;
 import org.uwpr.data.DataURI;
 import org.uwpr.data.DataURIFactory;
 import org.uwpr.data.DataURISaver;
@@ -115,12 +116,12 @@ public class UpdateDataURIAction extends Action {
 			return af ;
 		}
 
-		// An unchanged link is not checked, so its comments can be edited after its file or folder is removed.
-		String missingPath = uri.equals( HTAccessFileUtils.normalizeDataLink( dataURI.getUri() ) )
-				? null : HTAccessFileUtils.getMissingDataPath( uri );
+		String missingPath = HTAccessFileUtils.getMissingDataPath( uri );
 		if (missingPath != null) {
+			boolean unchanged = uri.equals( HTAccessFileUtils.normalizeDataLink( dataURI.getUri() ) );
 			ActionErrors errors = new ActionErrors();
-			errors.add("upload", new ActionMessage("error.upload.path.missing", missingPath));
+			errors.add("upload", new ActionMessage( unchanged ? "error.upload.path.gone" : "error.upload.path.missing",
+					ResponseUtils.filter( missingPath ) ));
 			saveErrors( request, errors );
 
 			ActionForward af = mapping.findForward( "Failure" ) ;

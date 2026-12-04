@@ -85,8 +85,70 @@ public class HTPasswdUserUtilsTest extends TestCase {
 		}
 	}
 
+	/**
+	 * htpasswd writes a username with a newline as two lines, and the second is an entry for another username.
+	 */
+	public void testAddUserRejectsAUsernameWithAControlCharacter() {
+		HTPasswdUserUtils utils = new HTPasswdUserUtils( JAVA, PASSWORD_FILE );
+		for (String user : new String[] { "jdoe\nengj", "jdoe\rengj", "jdoe\tengj" }) {
+			try {
+				utils.addUser( user, "secret" );
+				fail( "addUser must reject a username with a control character" );
+			} catch (IOException e) {
+				assertTrue( "The message must explain the control character: " + e.getMessage(),
+						e.getMessage().contains( "control character" ) );
+			}
+		}
+	}
+
+	/**
+	 * Existing usernames contain a space, and their password changes must still reach htpasswd.
+	 */
+	public void testAddUserAcceptsAUsernameWithASpace() {
+		// java rejects -i as an unrecognized option, so reaching the program throws a different error.
+		HTPasswdUserUtils utils = new HTPasswdUserUtils( JAVA, PASSWORD_FILE );
+		try {
+			utils.addUser( "jane doe", "secret" );
+			fail( "addUser must throw when the program exits with a non-zero code" );
+		} catch (IOException e) {
+			assertFalse( "A space must not be rejected as a control character: " + e.getMessage(),
+					e.getMessage().contains( "control character" ) );
+			assertTrue( "The program must run for a username with a space: " + e.getMessage(),
+					e.getMessage().contains( "exited with code" ) );
+		}
+	}
+
 	public void testRunCommandReturnsTheOutputOnSuccess() throws IOException {
 		String output = HTPasswdUserUtils.runCommand( Arrays.asList( JAVA, "-version" ), null, 60 );
 		assertTrue( "java -version must print a version: " + output, output.contains( "version" ) );
+	}
+
+	/**
+	 * htpasswd empties the password file before copying the new entries into it, so killing it can leave the
+	 * file empty or cut short.
+	 */
+	public void testRunCommandDoesNotKillAProgramThatTimesOut() throws IOException, InterruptedException {
+		Path dir = Files.createTempDirectory( "htpasswdtest" );
+		Path source = dir.resolve( "SlowWriter.java" );
+		Path marker = dir.resolve( "finished" );
+		try {
+			String program = "public class SlowWriter { public static void main(String[] args) throws Exception {"
+					+ " Thread.sleep(4000); java.nio.file.Files.createFile(java.nio.file.Paths.get(args[0])); } }";
+			Files.write( source, program.getBytes( StandardCharsets.UTF_8 ) );
+			List<String> command = Arrays.asList( JAVA, source.toString(), marker.toString() );
+			try {
+				HTPasswdUserUtils.runCommand( command, null, 1 );
+				fail( "runCommand must throw when the program runs longer than the timeout" );
+			} catch (IOException e) {
+				assertTrue( "The message must report the timeout: " + e.getMessage(), e.getMessage().contains( "did not finish" ) );
+			}
+			for (int i = 0; i < 60 && !Files.exists( marker ); i++)
+				Thread.sleep( 500 );
+			assertTrue( "The program must be left to finish after the timeout", Files.exists( marker ) );
+		} finally {
+			Files.deleteIfExists( marker );
+			Files.deleteIfExists( source );
+			Files.deleteIfExists( dir );
+		}
 	}
 }

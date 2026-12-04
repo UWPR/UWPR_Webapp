@@ -291,10 +291,8 @@ public class HTAccessFileUtils {
 		if (file == null)
 			throw new IOException( "Data folder does not exist: " + directory );
 
+		// FileWriter empties an existing file, which needs write permission on the file but not on the folder.
 		File htaccess = new File( file, ".htaccess" );
-		if (htaccess.exists() && !htaccess.delete())
-			throw new IOException( "Could not delete " + htaccess );
-
 		try(FileWriter fw = new FileWriter( htaccess )) {
 			fw.write("AuthType Basic\n");
 			fw.write("AuthName \"UWPR Data Server\"\n");

@@ -107,7 +107,14 @@ public class SaveUsernameAction extends Action {
 
 		// The .htaccess files list usernames, so rewrite them with the new one.
 		List<String> failedDirectories = new ArrayList<>();
-		for (Project project : user.getProjects()) {
+		List<Project> projects = new ArrayList<>();
+		try {
+			projects = user.getProjects();
+		} catch (Exception e) {
+			log.error("Error reading the projects of user " + username, e);
+			failedDirectories.add( "the data folders of your projects" );
+		}
+		for (Project project : projects) {
 			try {
 				failedDirectories.addAll( HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project ).failedDirectories );
 			} catch (Exception e) {
