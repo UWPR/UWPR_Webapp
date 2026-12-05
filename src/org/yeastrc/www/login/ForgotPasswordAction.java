@@ -15,7 +15,6 @@ import org.apache.struts.action.*;
 import org.uwpr.AppProperties;
 import org.uwpr.htpasswd.HTPasswdUserUtils;
 import org.uwpr.www.EmailUtils;
-import org.yeastrc.db.DBConnectionManager;
 import org.yeastrc.project.Researcher;
 import org.yeastrc.www.user.NoSuchUserException;
 import org.yeastrc.www.user.User;
@@ -27,8 +26,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.UUID;
 
 
@@ -101,53 +98,41 @@ public class ForgotPasswordAction extends Action {
 		String password = UserUtils.generatePassword();
 		user.setPassword(password);
 
-		// The new password is committed only after the email carrying it is sent, so a failed send leaves the
-		// current password working.
-		Connection conn = null;
-		boolean committed = false;
+		// The new password is saved only after the email carrying it is sent, so a failed send leaves the current
+		// password working. Sending first also keeps the user's row unlocked while the mail server responds.
 		try {
-			conn = DBConnectionManager.getMainDbConnection();
-			conn.setAutoCommit(false);
-			user.save( conn );
+			// set the to address
+			Address[] toAddress = InternetAddress.parse(user.getResearcher().getEmail());
 
-			try {
-				// set the to address
-				Address[] toAddress = InternetAddress.parse(user.getResearcher().getEmail());
+			// set the message body
+			String text = "Your password on " + AppProperties.getHost() + " has been reset. Here is your login information :\n\n";
+			text += "Username: " + user.getUsername() + "\n";
+			text += "Password: " + password + "\n\n";
+			text += "Thank you,\nThe UW Proteomics Resource\n";
 
-				// set the message body
-				String text = "Your password on " + AppProperties.getHost() + " has been reset. Here is your login information :\n\n";
-				text += "Username: " + user.getUsername() + "\n";
-				text += "Password: " + password + "\n\n";
-				text += "Thank you,\nThe UW Proteomics Resource\n";
-
-				// send the message
-				EmailUtils.sendMail("UWPR Login Information", text, toAddress);
-			}
-			catch (Exception e) {
-				String reference = UUID.randomUUID().toString();
-				log.error("Error sending the password reset email [" + reference + "] to user " + user.getUsername(), e);
-				ActionErrors errors = new ActionErrors();
-				errors.add("email", new ActionMessage("error.forgotpassword.emailfailed", reference));
-				saveErrors( request, errors );
-				return mapping.findForward("Failure");
-			}
-
-			try {
-				conn.commit();
-				committed = true;
-			}
-			catch (SQLException e) {
-				String reference = UUID.randomUUID().toString();
-				log.error("Error saving the reset password [" + reference + "] for user " + user.getUsername()
-						+ " after the email with it was sent", e);
-				ActionErrors errors = new ActionErrors();
-				errors.add("email", new ActionMessage("error.forgotpassword.savefailed", reference));
-				saveErrors( request, errors );
-				return mapping.findForward("Failure");
-			}
+			// send the message
+			EmailUtils.sendMail("UWPR Login Information", text, toAddress);
 		}
-		finally {
-			DBConnectionManager.endTransactionAndClose( conn, committed );
+		catch (Exception e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error sending the password reset email [" + reference + "] to user " + user.getUsername(), e);
+			ActionErrors errors = new ActionErrors();
+			errors.add("email", new ActionMessage("error.forgotpassword.emailfailed", reference));
+			saveErrors( request, errors );
+			return mapping.findForward("Failure");
+		}
+
+		try {
+			user.save();
+		}
+		catch (Exception e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error saving the reset password [" + reference + "] for user " + user.getUsername()
+					+ " after the email with it was sent", e);
+			ActionErrors errors = new ActionErrors();
+			errors.add("email", new ActionMessage("error.forgotpassword.savefailed", reference));
+			saveErrors( request, errors );
+			return mapping.findForward("Failure");
 		}
 
 		// A failed write leaves the data folders on the previous password. The user is warned and can sign in to retry.

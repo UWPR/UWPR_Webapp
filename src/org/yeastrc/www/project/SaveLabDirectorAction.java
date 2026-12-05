@@ -86,6 +86,14 @@ public class SaveLabDirectorAction extends Action {
 				return mapping.findForward("Failure");
 			}
 			
+			// The login uses the email address as its username, which must not belong to another account.
+			if (sendEmail && UserUtils.userExists(email)) {
+				ActionErrors errors = new ActionErrors();
+				errors.add("username", new ActionMessage("error.researcher.usernametaken"));
+				saveErrors( request, errors );
+				return mapping.findForward("Failure");
+			}
+		
 			// Now set the values in the researcher object
 			researcher.setFirstName(firstName);
 			researcher.setLastName(lastName);
