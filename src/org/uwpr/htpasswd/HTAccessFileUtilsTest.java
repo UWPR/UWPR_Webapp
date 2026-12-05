@@ -1,8 +1,11 @@
 package org.uwpr.htpasswd;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -40,6 +43,28 @@ public class HTAccessFileUtilsTest extends TestCase {
 				Files.exists( parent.resolve( ".htaccess" ) ) );
 		assertNotNull( "writeHTAccessFile must throw for a folder that does not exist", thrown );
 		assertTrue( "The message must name the missing folder: " + thrown.getMessage(), thrown.getMessage().contains( missing ) );
+	}
+
+	public void testReplaceFileReplacesTheWholeOfALongerFile() throws IOException {
+		Path htaccess = parent.resolve( ".htaccess" );
+		Files.write( htaccess, "require user alice bob carol\n".getBytes( StandardCharsets.US_ASCII ) );
+		HTAccessFileUtils.replaceFile( htaccess.toFile(), "require user alice\n" );
+		assertEquals( "The new content must replace all of the old content", "require user alice\n",
+				new String( Files.readAllBytes( htaccess ), StandardCharsets.US_ASCII ) );
+	}
+
+	/**
+	 * Writing over the file needs write permission only on the file, and deleting it needs write permission on the
+	 * folder. On Windows an open stream keeps the file from being deleted.
+	 */
+	public void testReplaceFileWritesOverAFileThatCannotBeDeleted() throws IOException {
+		Path htaccess = parent.resolve( ".htaccess" );
+		Files.write( htaccess, "require user alice bob carol\n".getBytes( StandardCharsets.US_ASCII ) );
+		try (InputStream open = new FileInputStream( htaccess.toFile() )) {
+			HTAccessFileUtils.replaceFile( htaccess.toFile(), "require user alice\n" );
+		}
+		assertEquals( "The new content must be written over a file that cannot be deleted", "require user alice\n",
+				new String( Files.readAllBytes( htaccess ), StandardCharsets.US_ASCII ) );
 	}
 
 	public void testGetDirectoryReturnsADirectoryItself() {

@@ -75,34 +75,20 @@ public class SaveUsernameAction extends Action {
 			return mapping.findForward("Failure");
 		}
 
-		// If the write fails, a user with data folders keeps the current username. Their .htaccess files would
-		// otherwise list a username with no password, locking them out of the folders.
-		String htpasswdReference = null;
-		try { HTPasswdUserUtils.getInstance().addUser( username, password ); }
-		catch (IOException e) {
-			htpasswdReference = UUID.randomUUID().toString();
-			log.error("Error saving the data server password [" + htpasswdReference + "] for user " + username, e);
-			if (hasLocalDataFolder( user )) {
-				ActionErrors errors = new ActionErrors();
-				errors.add("password", new ActionMessage("error.htpasswd.username", htpasswdReference));
-				saveErrors( request, errors );
-				return mapping.findForward("Failure");
-			}
-		}
-
 		// Now set the values in the user object
 		user.setUsername(username);
 
-		// Save the user to the database
+		// The password file is written only after the save succeeds. The unique index on the username refuses a
+		// name that another account took after the check above, which must not get this user's password.
 		user.save();
 		request.getSession().setAttribute( "user", user );
 
-		// No .htaccess file lists a user without data folders, so there is nothing to refresh.
-		if (htpasswdReference != null) {
+		try { HTPasswdUserUtils.getInstance().addUser( username, password ); }
+		catch (IOException e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error saving the data server password [" + reference + "] for user " + username, e);
 			request.getSession().setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE,
-					getResources( request ).getMessage( "warning.htpasswd.username", htpasswdReference ) );
-			request.setAttribute("saved", "true");
-			return mapping.findForward("Success");
+					getResources( request ).getMessage( "warning.htpasswd.username", reference ) );
 		}
 
 		// The .htaccess files list usernames, so rewrite them with the new one.
@@ -136,18 +122,6 @@ public class SaveUsernameAction extends Action {
 		return mapping.findForward("Success");
 
 
-	}
-
-	/**
-	 * @return true if the user has data folders, or if their data folders cannot be looked up
-	 */
-	private static boolean hasLocalDataFolder( User user ) {
-		try {
-			return HTAccessFileUtils.hasLocalDataFolder( user );
-		} catch (Exception e) {
-			log.error("Error looking up the data folders of user " + user.getUsername(), e);
-			return true;
-		}
 	}
 
 }

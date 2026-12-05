@@ -190,27 +190,6 @@ public class HTAccessFileUtils {
 	}
 
 	/**
-	 * @return true if the user is on a project with a data link to an existing data folder on this server,
-	 * which refreshAllHTAccessFiles would write a .htaccess file for
-	 * @throws Exception if the user's projects or their data links cannot be read
-	 */
-	public static boolean hasLocalDataFolder( User user ) throws Exception {
-		for ( Project project : user.getProjects() ) {
-			for ( DataURI uri : DataURISearcher.getInstance().searchByProject( project ) ) {
-				URL url;
-				try {
-					url = new URL( uri.getUri() );
-				} catch (MalformedURLException e) {
-					continue;
-				}
-				if (isLocalDataFolder( url ) && getDirectory( getLocalPath( url ) ) != null)
-					return true;
-			}
-		}
-		return false;
-	}
-
-	/**
 	 * @return true if the URL points to a data folder on this server, the only place writeHTAccessFile can write
 	 */
 	public static boolean isLocalDataFolder( URL url ) {
@@ -291,42 +270,42 @@ public class HTAccessFileUtils {
 		if (file == null)
 			throw new IOException( "Data folder does not exist: " + directory );
 
-		// FileWriter empties an existing file, which needs write permission on the file but not on the folder.
-		File htaccess = new File( file, ".htaccess" );
-		try(FileWriter fw = new FileWriter( htaccess )) {
-			fw.write("AuthType Basic\n");
-			fw.write("AuthName \"UWPR Data Server\"\n");
-			fw.write("AuthUserFile " + HTPasswdUtils.PASSWORD_FILE + "\n");
-
-			Collection<String> usernames = new HashSet<String>();
-			try {
-				User user = new User();
-				user.load(project.getPI().getID());
-				usernames.add(user.getUsername());
-				user = null;
+		Collection<String> usernames = new HashSet<String>();
+		try {
+			User user = new User();
+			user.load(project.getPI().getID());
+			usernames.add(user.getUsername());
+			user = null;
 		} catch (Exception e ) { ; }
 
-        for(Researcher researcher: project.getResearchers())
-        {
-            try
-            {
-					User user = new User();
-					user.load(researcher.getID());
-					usernames.add(user.getUsername());
-            } catch (Exception ignored ) { ; }
-			}
-
-			usernames.add("engj");
-			usernames.add("priska");
-			usernames.add("mriffle");
-			usernames.add("vsharma");
-			usernames.add("hoopmann");
-
-			if (usernames.size() > 0)
-				fw.write("require user " + StringUtils.join(usernames.iterator(), " ") + "\n");
-			else
-				fw.write("require user no_one_in_project\n");
+		for(Researcher researcher: project.getResearchers())
+		{
+			try
+			{
+				User user = new User();
+				user.load(researcher.getID());
+				usernames.add(user.getUsername());
+			} catch (Exception ignored ) { ; }
 		}
+
+		usernames.add("engj");
+		usernames.add("priska");
+		usernames.add("mriffle");
+		usernames.add("vsharma");
+		usernames.add("hoopmann");
+
+		String content = "AuthType Basic\n"
+				+ "AuthName \"UWPR Data Server\"\n"
+				+ "AuthUserFile " + HTPasswdUtils.PASSWORD_FILE + "\n";
+		if (usernames.size() > 0)
+			content += "require user " + StringUtils.join(usernames.iterator(), " ") + "\n";
+		else
+			content += "require user no_one_in_project\n";
+
+		// The usernames are loaded before the file is opened, so the folder is without a complete .htaccess only
+		// during the write.
+		File htaccess = new File( file, ".htaccess" );
+		replaceFile( htaccess, content );
 
 		if(htaccess.exists())
 		{
@@ -339,6 +318,18 @@ public class HTAccessFileUtils {
 			{
 				log.error("Error changing permissions on .htaccess file: " + htaccess.toString(), e);
 			}
+		}
+	}
+
+	/**
+	 * Deletes the file and writes the content to a new file, or writes over the file when it cannot be deleted.
+	 * Deleting needs write permission on the folder, and writing over the file needs write permission on the file,
+	 * so either one is enough.
+	 */
+	static void replaceFile( File file, String content ) throws IOException {
+		file.delete();
+		try(FileWriter fw = new FileWriter( file )) {
+			fw.write( content );
 		}
 	}
 

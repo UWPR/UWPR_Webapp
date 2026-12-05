@@ -30,6 +30,9 @@ public class EditUsernameForm extends ActionForm {
 		else if (this.getUsername().indexOf( ':' ) >= 0) {
 			errors.add("researcher", new ActionMessage("error.register.usernamecolon"));
 		}
+		else if (this.getUsername().chars().anyMatch( Character::isISOControl )) {
+			errors.add("researcher", new ActionMessage("error.register.usernamecontrol"));
+		}
 		if (this.getUsername2() == null || this.getUsername2().length() < 1) {
 			errors.add("researcher", new ActionMessage("error.register.nousername2"));
 		}

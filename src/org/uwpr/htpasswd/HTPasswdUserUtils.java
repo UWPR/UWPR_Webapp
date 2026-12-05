@@ -56,12 +56,12 @@ public class HTPasswdUserUtils {
 	public void addUser( String user, String password ) throws IOException {
 		if (user == null || user.isEmpty())
 			throw new IOException( "Username is empty." );
-		if (user.contains( ":" ))
-			throw new IOException( "Username \"" + user + "\" contains a colon, which the password file does not allow." );
 		// htpasswd writes a newline in a username into the file, which then holds an extra line.
 		if (user.chars().anyMatch( Character::isISOControl ))
 			throw new IOException( "Username \"" + user.replaceAll( "\\p{Cntrl}", "?" )
 					+ "\" contains a control character, which the password file does not allow." );
+		if (user.contains( ":" ))
+			throw new IOException( "Username \"" + user + "\" contains a colon, which the password file does not allow." );
 		if (password == null || password.isEmpty())
 			throw new IOException( "Password for user " + user + " is empty." );
 
@@ -88,8 +88,13 @@ public class HTPasswdUserUtils {
 		builder.redirectErrorStream( true );
 		Process process = builder.start();
 
-		// Read the output on another thread so a full pipe buffer cannot block the process.
-		CompletableFuture<String> output = CompletableFuture.supplyAsync( () -> readAll( process.getInputStream() ) );
+		// Read the output on another thread so a full pipe buffer cannot block the process. A process that times out
+		// keeps its reader busy until it exits, so each command gets its own thread rather than one from a shared pool.
+		CompletableFuture<String> output = new CompletableFuture<>();
+		Thread reader = new Thread( () -> output.complete( readAll( process.getInputStream() ) ),
+				"htpasswd output reader" );
+		reader.setDaemon( true );
+		reader.start();
 
 		try (OutputStream in = process.getOutputStream()) {
 			if (stdin != null)

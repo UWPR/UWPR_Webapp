@@ -7,6 +7,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import junit.framework.TestCase;
 
@@ -121,6 +128,40 @@ public class HTPasswdUserUtilsTest extends TestCase {
 	public void testRunCommandReturnsTheOutputOnSuccess() throws IOException {
 		String output = HTPasswdUserUtils.runCommand( Arrays.asList( JAVA, "-version" ), null, 60 );
 		assertTrue( "java -version must print a version: " + output, output.contains( "version" ) );
+	}
+
+	/**
+	 * The output used to be read on a thread of the shared ForkJoinPool. Each htpasswd that timed out kept a thread
+	 * of that pool busy, and once all of them were busy runCommand waited for the output with no limit.
+	 */
+	public void testRunCommandReturnsWhenTheSharedPoolIsBusy() throws Exception {
+		int threads = ForkJoinPool.getCommonPoolParallelism();
+		CountDownLatch started = new CountDownLatch( threads );
+		CountDownLatch release = new CountDownLatch( 1 );
+		for (int i = 0; i < threads; i++) {
+			ForkJoinPool.commonPool().execute( () -> {
+				started.countDown();
+				try {
+					release.await();
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			} );
+		}
+		ExecutorService caller = Executors.newSingleThreadExecutor();
+		try {
+			assertTrue( "Every thread of the shared pool must be busy", started.await( 30, TimeUnit.SECONDS ) );
+			Future<String> output = caller.submit(
+					() -> HTPasswdUserUtils.runCommand( Arrays.asList( JAVA, "-version" ), null, 60 ) );
+			try {
+				assertTrue( "runCommand must return the output", output.get( 30, TimeUnit.SECONDS ).contains( "version" ) );
+			} catch (TimeoutException e) {
+				fail( "runCommand must not wait for a thread of the shared pool" );
+			}
+		} finally {
+			release.countDown();
+			caller.shutdownNow();
+		}
 	}
 
 	/**
