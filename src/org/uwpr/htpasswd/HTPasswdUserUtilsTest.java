@@ -109,6 +109,22 @@ public class HTPasswdUserUtilsTest extends TestCase {
 	}
 
 	/**
+	 * htpasswd -i reads only the first line, so a password with a line break was saved cut short with exit code 0.
+	 */
+	public void testAddUserRejectsAPasswordWithALineBreak() {
+		HTPasswdUserUtils utils = new HTPasswdUserUtils( JAVA, PASSWORD_FILE );
+		for (String password : new String[] { "secret\nother", "secret\rother", "secret\0other" }) {
+			try {
+				utils.addUser( "jdoe", password );
+				fail( "addUser must reject a password with a line break or NUL character" );
+			} catch (IOException e) {
+				assertTrue( "The message must explain the line break: " + e.getMessage(),
+						e.getMessage().contains( "line break" ) );
+			}
+		}
+	}
+
+	/**
 	 * Existing usernames contain a space, and their password changes must still reach htpasswd.
 	 */
 	public void testAddUserAcceptsAUsernameWithASpace() {

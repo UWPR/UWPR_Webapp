@@ -62,37 +62,41 @@ public class SaveUsernameAction extends Action {
 			return mapping.findForward("Failure");
 		}
 
-		// Make sure their new username doesn't already exist in the database
+		// Submitting the current username again retries the password file entry and the .htaccess refresh.
 		String pUsername = user.getUsername();
-		if (pUsername.equals(username)) {
-			request.setAttribute("saved", "true");
-			return mapping.findForward("Success");
+		if (!pUsername.equals(username)) {
+			// Make sure their new username doesn't already exist in the database
+			if (UserUtils.userExists(username)) {
+				ActionErrors errors = new ActionErrors();
+				errors.add("username", new ActionMessage("error.register.taken"));
+				saveErrors( request, errors );
+				return mapping.findForward("Failure");
+			}
+
+			// Now set the values in the user object
+			user.setUsername(username);
+
+			// The password file is written only after the save succeeds. The unique index on the username refuses
+			// a name that another account took after the check above, which must not get this user's password.
+			user.save();
+			request.getSession().setAttribute( "user", user );
 		}
-		if (UserUtils.userExists(username)) {
-			ActionErrors errors = new ActionErrors();
-			errors.add("username", new ActionMessage("error.register.taken"));
-			saveErrors( request, errors );
-			return mapping.findForward("Failure");
-		}
 
-		// Now set the values in the user object
-		user.setUsername(username);
-
-		// The password file is written only after the save succeeds. The unique index on the username refuses a
-		// name that another account took after the check above, which must not get this user's password.
-		user.save();
-		request.getSession().setAttribute( "user", user );
-
+		// When the write fails, the .htaccess files keep the previous username, whose entry holds this user's
+		// password. The password file may hold an old entry for the new username that belongs to someone else.
 		try { HTPasswdUserUtils.getInstance().addUser( username, password ); }
 		catch (IOException e) {
 			String reference = UUID.randomUUID().toString();
 			log.error("Error saving the data server password [" + reference + "] for user " + username, e);
 			request.getSession().setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE,
 					getResources( request ).getMessage( "warning.htpasswd.username", reference ) );
+			request.setAttribute("saved", "true");
+			return mapping.findForward("Success");
 		}
 
 		// The .htaccess files list usernames, so rewrite them with the new one.
 		List<String> failedDirectories = new ArrayList<>();
+		List<String> unusableLinks = new ArrayList<>();
 		List<Project> projects = new ArrayList<>();
 		try {
 			projects = user.getProjects();
@@ -102,7 +106,9 @@ public class SaveUsernameAction extends Action {
 		}
 		for (Project project : projects) {
 			try {
-				failedDirectories.addAll( HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project ).failedDirectories );
+				HTAccessFileUtils.RefreshResult refresh = HTAccessFileUtils.getInstance().refreshAllHTAccessFiles( project );
+				failedDirectories.addAll( refresh.failedDirectories );
+				unusableLinks.addAll( refresh.unusableLinks );
 			} catch (Exception e) {
 				log.error("Error reading the data links of project " + project.getID(), e);
 				failedDirectories.add( "the data folders of project " + project.getID() );
@@ -114,6 +120,10 @@ public class SaveUsernameAction extends Action {
 			log.error("Could not update access [" + reference + "] for user " + username + " in " + folders);
 			request.getSession().setAttribute( HTAccessFileUtils.WARNING_ATTRIBUTE,
 					getResources( request ).getMessage( "warning.htaccess.folders", folders, reference ) );
+		}
+		if (!unusableLinks.isEmpty()) {
+			request.getSession().setAttribute( HTAccessFileUtils.LINK_WARNING_ATTRIBUTE,
+					getResources( request ).getMessage( "warning.htaccess.unusable", String.join( ", ", unusableLinks ) ) );
 		}
 
 		request.setAttribute("saved", "true");

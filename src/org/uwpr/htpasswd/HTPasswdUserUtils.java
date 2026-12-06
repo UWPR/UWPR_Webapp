@@ -64,6 +64,10 @@ public class HTPasswdUserUtils {
 			throw new IOException( "Username \"" + user + "\" contains a colon, which the password file does not allow." );
 		if (password == null || password.isEmpty())
 			throw new IOException( "Password for user " + user + " is empty." );
+		// htpasswd -i reads only the first line of the password.
+		if (password.chars().anyMatch( c -> c == '\n' || c == '\r' || c == '\0' ))
+			throw new IOException( "Password for user " + user
+					+ " contains a line break or NUL character, which htpasswd does not read." );
 
 		try {
 			runCommand( getAddUserCommand( user ), password, TIMEOUT_SECONDS );
