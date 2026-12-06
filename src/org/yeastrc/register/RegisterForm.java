@@ -60,6 +60,12 @@ public class RegisterForm extends ActionForm {
 		if (this.getUsername() == null || this.getUsername().length() < 1) {
 			errors.add("username", new ActionMessage("error.register.nousername"));
 		}
+		else if (this.getUsername().indexOf( ':' ) >= 0) {
+			errors.add("username", new ActionMessage("error.register.usernamecolon"));
+		}
+		else if (this.getUsername().chars().anyMatch( Character::isISOControl )) {
+			errors.add("username", new ActionMessage("error.register.usernamecontrol"));
+		}
 
 		if (this.getPassword() == null || this.getPassword().length() < 1) {
 			errors.add("password", new ActionMessage("error.register.nopassword"));

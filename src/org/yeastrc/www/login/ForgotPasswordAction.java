@@ -14,7 +14,6 @@ import org.apache.logging.log4j.Logger;
 import org.apache.struts.action.*;
 import org.uwpr.AppProperties;
 import org.uwpr.htpasswd.HTPasswdUserUtils;
-import org.uwpr.htpasswd.HTPasswdUtils;
 import org.uwpr.www.EmailUtils;
 import org.yeastrc.project.Researcher;
 import org.yeastrc.www.user.NoSuchUserException;
@@ -26,6 +25,8 @@ import javax.mail.internet.InternetAddress;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
+import java.io.IOException;
+import java.util.UUID;
 
 
 /**
@@ -95,23 +96,11 @@ public class ForgotPasswordAction extends Action {
 		
 		// Generate a new password
 		String password = UserUtils.generatePassword();
-		
-		// Set the password in the user and save it.
 		user.setPassword(password);
-		user.save();
 
-		// update this password in the htpasswd file
-		try
-		{
-			HTPasswdUserUtils.getInstance().addUser( user.getUsername(), password );
-		}
-		catch (Exception e)
-		{
-			log.error("Password could not be saved to " + HTPasswdUtils.PASSWORD_FILE, e);
-		}
-		// Generate and send the email to the user.
-        try
-		{
+		// The new password is saved only after the email carrying it is sent, so a failed send leaves the current
+		// password working. Sending first also keeps the user's row unlocked while the mail server responds.
+		try {
 			// set the to address
 			Address[] toAddress = InternetAddress.parse(user.getResearcher().getEmail());
 
@@ -124,14 +113,38 @@ public class ForgotPasswordAction extends Action {
 			// send the message
 			EmailUtils.sendMail("UWPR Login Information", text, toAddress);
 		}
-		catch (Exception e)
-		{
+		catch (Exception e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error sending the password reset email [" + reference + "] to user " + user.getUsername(), e);
 			ActionErrors errors = new ActionErrors();
-			errors.add("email", new ActionMessage("error.email.message", "password reset", e.toString()));
-			saveErrors( request, errors );e.toString();
+			errors.add("email", new ActionMessage("error.forgotpassword.emailfailed", reference));
+			saveErrors( request, errors );
 			return mapping.findForward("Failure");
 		}
 
+		try {
+			user.save();
+		}
+		catch (Exception e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error saving the reset password [" + reference + "] for user " + user.getUsername()
+					+ " after the email with it was sent", e);
+			ActionErrors errors = new ActionErrors();
+			errors.add("email", new ActionMessage("error.forgotpassword.savefailed", reference));
+			saveErrors( request, errors );
+			return mapping.findForward("Failure");
+		}
+
+		// A failed write leaves the data folders on the previous password. The user is warned and can sign in to retry.
+		try {
+			HTPasswdUserUtils.getInstance().addUser( user.getUsername(), password );
+		}
+		catch (IOException e) {
+			String reference = UUID.randomUUID().toString();
+			log.error("Error saving the data server password [" + reference + "] for user " + user.getUsername(), e);
+			session.setAttribute( HTPasswdUserUtils.WARNING_ATTRIBUTE,
+					getResources( request ).getMessage( "warning.htpasswd.reset", reference ) );
+		}
 
 		// Forward them on to the happy success page!
 		return mapping.findForward("Success");

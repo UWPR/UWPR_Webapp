@@ -6,6 +6,8 @@
 
 <%@ include file="/includes/header.jsp" %>
 
+<%@ include file="/includes/warnings.jsp" %>
+
 <yrcwww:contentbox title="Password Sent">
 
 <html:form action="sendPassword" method="POST">

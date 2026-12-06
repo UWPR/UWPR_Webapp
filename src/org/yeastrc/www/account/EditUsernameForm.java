@@ -27,12 +27,21 @@ public class EditUsernameForm extends ActionForm {
 		if (this.getUsername() == null || this.getUsername().length() < 1) {
 			errors.add("researcher", new ActionMessage("error.register.nousername"));
 		}
+		else if (this.getUsername().indexOf( ':' ) >= 0) {
+			errors.add("researcher", new ActionMessage("error.register.usernamecolon"));
+		}
+		else if (this.getUsername().chars().anyMatch( Character::isISOControl )) {
+			errors.add("researcher", new ActionMessage("error.register.usernamecontrol"));
+		}
 		if (this.getUsername2() == null || this.getUsername2().length() < 1) {
 			errors.add("researcher", new ActionMessage("error.register.nousername2"));
 		}
 		if (this.getUsername() != null && this.getUsername2() != null &&
 		 (!(this.getUsername().equals(this.getUsername2())))) {
 			errors.add("researcher", new ActionMessage("error.register.username_verification"));
+		}
+		if (this.getPassword() == null || this.getPassword().length() < 1) {
+			errors.add("researcher", new ActionMessage("error.register.nopassword"));
 		}
 		
 		return errors;
@@ -53,12 +62,19 @@ public class EditUsernameForm extends ActionForm {
 	
 	/** Set the username verification */
 	public void setUsername2(String arg) { this.username2 = arg; }
+
+	/** Get the current password */
+	public String getPassword() { return this.password; }
+
+	/** Set the current password */
+	public void setPassword(String arg) { this.password = arg; }
 	
 
 
 	
 	private String username = null;
 	private String username2 = null;
+	private String password = null;
 	
 
 }

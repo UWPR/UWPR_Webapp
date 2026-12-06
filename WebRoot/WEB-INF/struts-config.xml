@@ -488,11 +488,6 @@
 	  <forward name="Failure" path="/viewProject.do" redirect="false"/>
 	</action>
 
-	<action
-	  path="/refreshDirectories"
-	  type="org.uwpr.www.util.RefreshAllHTAccessFilesAction">
-	</action>
-
 	<!-- ============================================================================================ -->
 	<!-- ================= SEARCH PROJECTS                               ============================ -->
 	<action
