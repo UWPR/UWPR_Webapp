@@ -39,6 +39,21 @@ public class DataURISearcher {
 	}
 	
 	/**
+	 * @return the IDs of the projects that have at least one data link
+	 */
+	public List<Integer> getProjectIDsWithDataLinks() throws SQLException {
+		List<Integer> ids = new ArrayList<>();
+		String sql = "SELECT DISTINCT projectID FROM externalDataLocations ORDER BY projectID";
+		try (Connection conn = DBConnectionManager.getPrConnection();
+			 PreparedStatement stmt = conn.prepareStatement( sql );
+			 ResultSet rs = stmt.executeQuery()) {
+			while (rs.next())
+				ids.add( rs.getInt( 1 ) );
+		}
+		return ids;
+	}
+
+	/**
 	 * Get all DataURI rows associated with a specific project id, from the database
 	 * @param id The project id, to which all dataURIs must be associated
 	 * @return

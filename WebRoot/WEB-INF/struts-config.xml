@@ -370,6 +370,13 @@
 	  <forward name="Failure" path="/manageGroups.do" redirect="false"/>
 	</action>
 
+	<action
+	  path="/refreshAllHTAccessFiles"
+	  type="org.yeastrc.www.admin.RefreshAllHTAccessFilesAction">
+	  <forward name="Success" path="/manageGroups.do" redirect="true"/>
+	  <forward name="Failure" path="/pages/internal/front.jsp" redirect="false"/>
+	</action>
+
 	<!-- ================================================================================== -->
 	<!-- Actions related to instruments -->
 	<!-- ================================================================================== -->
