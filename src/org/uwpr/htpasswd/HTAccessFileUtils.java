@@ -3,13 +3,14 @@
  */
 package org.uwpr.htpasswd;
 
-import org.apache.commons.lang.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.uwpr.data.DataURI;
 import org.uwpr.data.DataURISearcher;
+import org.yeastrc.data.InvalidIDException;
 import org.yeastrc.project.Project;
 import org.yeastrc.project.Researcher;
+import org.yeastrc.www.user.Groups;
 import org.yeastrc.www.user.User;
 
 import java.io.File;
@@ -100,6 +101,8 @@ public class HTAccessFileUtils {
 		/** Links to a data folder on this server whose file or folder no longer exists, or that are not in the
 		 * form normalizeDataLink writes. No .htaccess file is written for them. */
 		public final List<String> unusableLinks = new ArrayList<>();
+		/** The number of .htaccess files written. */
+		public int writtenFiles;
 	}
 
 	/**
@@ -114,6 +117,8 @@ public class HTAccessFileUtils {
 			throw new Exception( "project is null." );
 
 		RefreshResult result = new RefreshResult();
+		// Loaded once for all of the project's links.
+		Collection<String> usernames = null;
 		for ( DataURI uri : DataURISearcher.getInstance().searchByProject( project ) ) {
 
 			URL url = toLocalDataFolderURL( uri.getUri() );
@@ -134,7 +139,10 @@ public class HTAccessFileUtils {
 			}
 
 			try {
-				writeHTAccessFile( project, url );
+				if (usernames == null)
+					usernames = getUsernames( project, Groups.getInstance().getMemberIds( Groups.HTACCESS_STAFF ) );
+				writeHTAccessFile( directory, usernames );
+				result.writtenFiles++;
 			} catch (Exception e) {
 				log.error( "Error writing the .htaccess file for project " + project.getID() + " in " + directory, e );
 				result.failedDirectories.add( directory.toString() );
@@ -249,58 +257,73 @@ public class HTAccessFileUtils {
 	 * @throws Exception
 	 */
 	public void writeHTAccessFile( Project project, String directory ) throws Exception {
-		
+		writeHTAccessFile( project, directory, Groups.getInstance().getMemberIds( Groups.HTACCESS_STAFF ) );
+	}
+
+	/**
+	 * @param staffIds the researcher IDs of the HTAccess Staff group, listed in every file
+	 */
+	void writeHTAccessFile( Project project, String directory, List<Integer> staffIds ) throws Exception {
+
 		if (directory == null)
 			throw new Exception( "got a null directory" );
 		
 		if (directory.length() < 1)
 			throw new Exception( "got an empty directory" );
 		
+		// A missing path must not fall back to its parent, which would restrict access to the whole parent folder.
+		File file = getDirectory( directory );
+		if (file == null)
+			throw new IOException( "Data folder does not exist: " + directory );
+
+		writeHTAccessFile( file, getUsernames( project, staffIds ) );
+	}
+
+	/**
+	 * @param staffIds the researcher IDs of the HTAccess Staff group
+	 * @return the usernames of the project researchers, the PI and the staff. A researcher with no login is left out.
+	 * @throws IOException if there are no staff IDs, so that no file is written without staff
+	 */
+	static Collection<String> getUsernames( Project project, List<Integer> staffIds ) throws Exception {
+
+		if (staffIds.isEmpty())
+			throw new IOException( "The " + Groups.HTACCESS_STAFF + " group has no members." );
+
+		List<Integer> researcherIds = new ArrayList<>();
+		for (Researcher researcher : project.getResearchers())
+			researcherIds.add( researcher.getID() );
+		if (project.getPI() != null)
+			researcherIds.add( project.getPI().getID() );
+		researcherIds.addAll( staffIds );
+
+		Collection<String> usernames = new HashSet<String>();
+		for (int researcherId : researcherIds) {
+			try {
+				User user = new User();
+				user.load( researcherId );
+				usernames.add( user.getUsername() );
+			} catch (InvalidIDException e) {
+				// The researcher has no login. Other errors are thrown, so the previous file is kept.
+			}
+		}
+		return usernames;
+	}
+
+	private void writeHTAccessFile( File file, Collection<String> usernames ) throws Exception {
+
 		/*
 		 * Format of .htaccess file:
 		 * AuthUserFile /home/cc_test/public_html/.htpasswd
 		 * AuthName ByPassword
 		 * AuthType Basic
 		 *
-		 * require user john peter ben
+		 * require user "john" "peter" "ben"
 		 */
-		
-		// A missing path must not fall back to its parent, which would restrict access to the whole parent folder.
-		File file = getDirectory( directory );
-		if (file == null)
-			throw new IOException( "Data folder does not exist: " + directory );
-
-		Collection<String> usernames = new HashSet<String>();
-		try {
-			User user = new User();
-			user.load(project.getPI().getID());
-			usernames.add(user.getUsername());
-			user = null;
-		} catch (Exception e ) { ; }
-
-		for(Researcher researcher: project.getResearchers())
-		{
-			try
-			{
-				User user = new User();
-				user.load(researcher.getID());
-				usernames.add(user.getUsername());
-			} catch (Exception ignored ) { ; }
-		}
-
-		usernames.add("engj");
-		usernames.add("priska");
-		usernames.add("mriffle");
-		usernames.add("vsharma");
-		usernames.add("hoopmann");
 
 		String content = "AuthType Basic\n"
 				+ "AuthName \"UWPR Data Server\"\n"
-				+ "AuthUserFile " + HTPasswdUtils.PASSWORD_FILE + "\n";
-		if (usernames.size() > 0)
-			content += "require user " + StringUtils.join(usernames.iterator(), " ") + "\n";
-		else
-			content += "require user no_one_in_project\n";
+				+ "AuthUserFile " + HTPasswdUtils.PASSWORD_FILE + "\n"
+				+ getRequireUserLine( usernames );
 
 		// The usernames are loaded before the file is opened, so the folder is without a complete .htaccess only
 		// during the write.
@@ -319,6 +342,27 @@ public class HTAccessFileUtils {
 				log.error("Error changing permissions on .htaccess file: " + htaccess.toString(), e);
 			}
 		}
+	}
+
+	/**
+	 * Returns the require user line, with each username in double quotes so that Apache reads a username with a
+	 * space as one user. A username with a control character, a double quote or a backslash is left out and logged.
+	 */
+	static String getRequireUserLine( Collection<String> usernames ) {
+		List<String> quoted = new ArrayList<>();
+		for (String username : usernames) {
+			if (username == null || username.isEmpty())
+				continue;
+			if (username.chars().anyMatch( c -> Character.isISOControl( c ) || c == '"' || c == '\\' )) {
+				log.error( "Left the username \"" + username.replaceAll( "\\p{Cntrl}", "?" )
+						+ "\" out of a .htaccess file because it contains a control character, a double quote or a backslash" );
+				continue;
+			}
+			quoted.add( "\"" + username + "\"" );
+		}
+		if (quoted.isEmpty())
+			return "require user no_one_in_project\n";
+		return "require user " + String.join( " ", quoted ) + "\n";
 	}
 
 	/**

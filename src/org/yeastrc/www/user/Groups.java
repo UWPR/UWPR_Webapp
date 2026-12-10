@@ -22,11 +22,13 @@ public class Groups {
 	private static final Groups INSTANCE = new Groups();
 
 	// Our HashMap of groups
-	private HashMap <String, List<Integer>> groups;
+	private volatile HashMap <String, List<Integer>> groups;
 
     public static final String INSTRUMENT_OPERATOR = "Instrument Operators";
     public static final String ADMIN = "administrators";
 	public static final String NOTIFY = "Notify";
+	/** Group whose members are listed in the .htaccess file of every project data folder. */
+	public static final String HTACCESS_STAFF = "HTAccess Staff";
 
 	// Our constructor
 	private Groups() {
@@ -36,9 +38,12 @@ public class Groups {
 		catch (Exception e) { ; }
 	}
 
-	// Load the groups from the database.
+	// Load the groups from the database. The map is replaced only after it is complete, so a reader sees either the
+	// previous groups or all of the new ones.
 	private void loadGroups() throws SQLException {
 		
+		HashMap <String, List<Integer>> groups = new HashMap<>();
+
 		// Get our connection to the database.
 		Connection conn = getConnection();
 		Statement stmt = null;
@@ -92,6 +97,8 @@ public class Groups {
 				conn = null;
 			}
 		}		
+
+		this.groups = groups;
 	}
 	
 	/**
@@ -162,9 +169,13 @@ public class Groups {
 	 * Reload the groups list from the database
 	 */
 	public void reloadGroups() throws SQLException {
-		this.groups = new HashMap();
-
-		this.loadGroups();
+		try {
+			this.loadGroups();
+		} catch (SQLException | RuntimeException e) {
+			// A failed reload leaves no groups, so a member who was just removed does not keep their access.
+			this.groups = new HashMap<>();
+			throw e;
+		}
 	}
 
 	/**
@@ -280,6 +291,23 @@ public class Groups {
 		Collections.sort(groupNames);
 		
 		return groupNames;
+	}
+
+	/**
+	 * Returns the researcher IDs of the members of the supplied group, or an empty list if the group has no members
+	 * or does not exist.
+	 */
+	public List<Integer> getMemberIds(String groupName) {
+		List<Integer> ids = new ArrayList<>();
+		List<Integer> members = this.groups.get(groupName);
+		if (members == null)
+			return ids;
+		// A group with no members is loaded as the single ID 0.
+		for (Integer id : members) {
+			if (id != null && id > 0)
+				ids.add(id);
+		}
+		return ids;
 	}
 
 	/**

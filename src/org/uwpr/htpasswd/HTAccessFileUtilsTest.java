@@ -8,8 +8,17 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 import junit.framework.TestCase;
+
+import org.yeastrc.project.BilledProject;
+import org.yeastrc.project.Project;
+import org.yeastrc.project.Researcher;
+import org.yeastrc.www.user.Groups;
 
 public class HTAccessFileUtilsTest extends TestCase {
 
@@ -168,5 +177,93 @@ public class HTAccessFileUtilsTest extends TestCase {
 				new URL( "https://proteomicsresource.washington.edu/net/pr/vol10/run" ) ) );
 		assertNull( "A link outside /net/pr/vol1 must not be checked", HTAccessFileUtils.getMissingDataPath(
 				"https://proteomicsresource.washington.edu/net/pr/vol10/htaccesstest_does_not_exist" ) );
+	}
+
+	/**
+	 * Apache reads require user as a list of usernames separated by spaces. Each username is quoted so that
+	 * "john smith" is read as one user, and not as the users john and smith.
+	 */
+	public void testGetRequireUserLineQuotesAUsernameWithASpace() {
+		assertEquals( "Each username must be one quoted argument",
+				"require user \"john smith\" \"jdoe\"\n",
+				HTAccessFileUtils.getRequireUserLine( Arrays.asList( "john smith", "jdoe" ) ) );
+	}
+
+	/**
+	 * A newline in a username starts a new line, which Apache reads as a separate directive. A username that cannot
+	 * be quoted is left out.
+	 */
+	public void testGetRequireUserLineSkipsAUsernameThatCannotBeQuoted() {
+		String line = HTAccessFileUtils.getRequireUserLine( Arrays.asList(
+				"jdoe\nRequire all granted", "jdoe\tengj", "j\"doe", "j\\doe", "", null, "engj" ) );
+		assertEquals( "A username with a control character, a double quote or a backslash must be left out",
+				"require user \"engj\"\n", line );
+	}
+
+	public void testGetRequireUserLineAdmitsNoOneWhenEveryUsernameIsSkipped() {
+		assertEquals( "A file with no usable username must still restrict the folder",
+				"require user no_one_in_project\n",
+				HTAccessFileUtils.getRequireUserLine( Arrays.asList( "jdoe\nRequire all granted" ) ) );
+	}
+
+	/**
+	 * A database error while loading a project member throws, so the previous file is kept and the caller displays
+	 * a warning. Outside Tomcat there is no database, so every load throws SQLException.
+	 */
+	public void testWriteHTAccessFileThrowsWhenThePICannotBeLoaded() throws IOException {
+		Project project = new BilledProject();
+		project.setPI( researcher( 1 ) );
+		Exception e = assertWriteThrowsAndKeepsTheFile( project, Collections.singletonList( 5 ) );
+		assertTrue( "The database error must reach the caller: " + e, e instanceof SQLException );
+	}
+
+	public void testWriteHTAccessFileThrowsWhenAResearcherCannotBeLoaded() throws IOException {
+		Project project = new BilledProject();
+		project.setResearchers( Collections.singletonList( researcher( 2 ) ) );
+		Exception e = assertWriteThrowsAndKeepsTheFile( project, Collections.singletonList( 5 ) );
+		assertTrue( "The database error must reach the caller: " + e, e instanceof SQLException );
+	}
+
+	/**
+	 * The staff usernames are loaded from their researcher IDs, so a change to a staff username is applied when the
+	 * files are refreshed.
+	 */
+	public void testWriteHTAccessFileThrowsWhenAStaffMemberCannotBeLoaded() throws IOException {
+		Exception e = assertWriteThrowsAndKeepsTheFile( new BilledProject(), Collections.singletonList( 5 ) );
+		assertTrue( "The staff member's database error must reach the caller: " + e, e instanceof SQLException );
+	}
+
+	/**
+	 * The write throws when the HTAccess Staff group has no members, so a missing group, or groups that failed to
+	 * load, cannot produce files that list no staff.
+	 */
+	public void testWriteHTAccessFileThrowsWhenTheStaffGroupHasNoMembers() throws IOException {
+		Exception e = assertWriteThrowsAndKeepsTheFile( new BilledProject(), Collections.<Integer>emptyList() );
+		assertTrue( "The message must name the group: " + e, e.getMessage().contains( Groups.HTACCESS_STAFF ) );
+	}
+
+	private static Researcher researcher( int id ) {
+		Researcher researcher = new Researcher();
+		researcher.setID( id );
+		return researcher;
+	}
+
+	/**
+	 * Writes the file over a previous one, and checks that the write throws and the previous file is kept.
+	 * @return the exception the write threw
+	 */
+	private Exception assertWriteThrowsAndKeepsTheFile( Project project, List<Integer> staffIds ) throws IOException {
+		Path htaccess = parent.resolve( ".htaccess" );
+		Files.write( htaccess, "previous".getBytes( StandardCharsets.UTF_8 ) );
+		Exception thrown = null;
+		try {
+			HTAccessFileUtils.getInstance().writeHTAccessFile( project, parent.toString(), staffIds );
+		} catch (Exception e) {
+			thrown = e;
+		}
+		assertNotNull( "writeHTAccessFile must throw", thrown );
+		assertEquals( "The previous .htaccess file must be kept", "previous",
+				new String( Files.readAllBytes( htaccess ), StandardCharsets.UTF_8 ) );
+		return thrown;
 	}
 }
