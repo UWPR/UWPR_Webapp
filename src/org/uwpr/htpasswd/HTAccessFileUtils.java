@@ -282,7 +282,7 @@ public class HTAccessFileUtils {
 	/**
 	 * @param staffIds the researcher IDs of the HTAccess Staff group
 	 * @return the usernames of the project researchers, the PI and the staff. A researcher with no login is left out.
-	 * @throws IOException if there are no staff IDs, so that no file is written without staff
+	 * @throws IOException if no staff username can be listed, so that no file is written without staff
 	 */
 	static Collection<String> getUsernames( Project project, List<Integer> staffIds ) throws Exception {
 
@@ -294,19 +294,48 @@ public class HTAccessFileUtils {
 			researcherIds.add( researcher.getID() );
 		if (project.getPI() != null)
 			researcherIds.add( project.getPI().getID() );
-		researcherIds.addAll( staffIds );
 
 		Collection<String> usernames = new HashSet<String>();
-		for (int researcherId : researcherIds) {
-			try {
-				User user = new User();
-				user.load( researcherId );
-				usernames.add( user.getUsername() );
-			} catch (InvalidIDException e) {
-				// The researcher has no login. Other errors are thrown, so the previous file is kept.
-			}
-		}
+		for (int researcherId : researcherIds)
+			addUsername( usernames, researcherId );
+
+		Collection<String> staffUsernames = new HashSet<String>();
+		for (int staffId : staffIds)
+			addUsername( staffUsernames, staffId );
+		checkStaffUsernames( staffUsernames );
+
+		usernames.addAll( staffUsernames );
 		return usernames;
+	}
+
+	private static void addUsername( Collection<String> usernames, int researcherId ) throws Exception {
+		try {
+			User user = new User();
+			user.load( researcherId );
+			usernames.add( user.getUsername() );
+		} catch (InvalidIDException e) {
+			// The researcher has no login. Other errors are thrown, so the previous file is kept.
+		}
+	}
+
+	/**
+	 * @throws IOException if none of the staff usernames can be listed in the require user line
+	 */
+	static void checkStaffUsernames( Collection<String> staffUsernames ) throws IOException {
+		for (String username : staffUsernames) {
+			if (canListUsername( username ))
+				return;
+		}
+		throw new IOException( "No member of the " + Groups.HTACCESS_STAFF
+				+ " group has a login that can be listed in a .htaccess file." );
+	}
+
+	/**
+	 * @return false for an empty username, or one with a control character, a double quote or a backslash
+	 */
+	private static boolean canListUsername( String username ) {
+		return username != null && !username.isEmpty()
+				&& username.chars().noneMatch( c -> Character.isISOControl( c ) || c == '"' || c == '\\' );
 	}
 
 	private void writeHTAccessFile( File file, Collection<String> usernames ) throws Exception {
@@ -353,7 +382,7 @@ public class HTAccessFileUtils {
 		for (String username : usernames) {
 			if (username == null || username.isEmpty())
 				continue;
-			if (username.chars().anyMatch( c -> Character.isISOControl( c ) || c == '"' || c == '\\' )) {
+			if (!canListUsername( username )) {
 				log.error( "Left the username \"" + username.replaceAll( "\\p{Cntrl}", "?" )
 						+ "\" out of a .htaccess file because it contains a control character, a double quote or a backslash" );
 				continue;

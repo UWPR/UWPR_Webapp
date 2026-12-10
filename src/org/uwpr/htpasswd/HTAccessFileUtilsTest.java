@@ -242,6 +242,26 @@ public class HTAccessFileUtilsTest extends TestCase {
 		assertTrue( "The message must name the group: " + e, e.getMessage().contains( Groups.HTACCESS_STAFF ) );
 	}
 
+	/**
+	 * A staff member with no login, or with a username that cannot be quoted, is left out of the file. The check
+	 * throws when that leaves no staff, so the files cannot be written without staff.
+	 */
+	public void testCheckStaffUsernamesThrowsWhenNoStaffUsernameCanBeListed() {
+		for (List<String> staffUsernames : Arrays.asList( Collections.<String>emptyList(),
+				Arrays.asList( "j\"doe", "j\\doe", "" ) )) {
+			try {
+				HTAccessFileUtils.checkStaffUsernames( staffUsernames );
+				fail( "Staff usernames that cannot be listed must be refused: " + staffUsernames );
+			} catch (IOException e) {
+				assertTrue( "The message must name the group: " + e, e.getMessage().contains( Groups.HTACCESS_STAFF ) );
+			}
+		}
+	}
+
+	public void testCheckStaffUsernamesAcceptsOneUsernameThatCanBeListed() throws IOException {
+		HTAccessFileUtils.checkStaffUsernames( Arrays.asList( "j\"doe", "engj" ) );
+	}
+
 	private static Researcher researcher( int id ) {
 		Researcher researcher = new Researcher();
 		researcher.setID( id );
